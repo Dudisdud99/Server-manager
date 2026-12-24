@@ -1,6 +1,6 @@
 # Central do Servidor
 
-Painel web para administrar servidores Minecraft e recursos de um host Ubuntu/Linux. O projeto oferece interface web, gerenciamento de servidores via Crafty Controller, arquivos, backups, jogadores, mods, automações e ferramentas administrativas do host.
+Painel web multiusuário para administrar servidores Minecraft e recursos de um host Ubuntu/Linux. Reúne um hub de servidores Minecraft, integração com Crafty Controller, gerenciamento de arquivos, backups, jogadores, mods, automações e ferramentas administrativas do host.
 
 > **Atenção:** os recursos administrativos podem executar comandos e alterar arquivos no computador onde o backend está rodando. Use somente em um servidor sob seu controle e não exponha a porta diretamente à internet.
 
@@ -91,4 +91,4 @@ Usuários, servidores cadastrados, histórico de chat, auditoria e configuraçõ
 
 ## Licença
 
-Ainda não há uma licença definida neste repositório. Escolha e adicione uma licença antes de publicar se quiser definir claramente como outras pessoas podem usar, modificar ou redistribuir o projeto.
+Este projeto é distribuído sob a licença MIT. Consulte o arquivo [LICENSE](./LICENSE) para ver os termos.
