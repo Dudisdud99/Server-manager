@@ -1,0 +1,22 @@
+# Ambientes Python e arquivos gerados
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Configuracoes locais e segredos
+.env
+backend/.env
+
+# Estado local do painel (usuarios, servidores, historicos e auditoria)
+backend/usuarios.json
+backend/servidores_mc.json
+backend/chat_painel.json
+backend/historico_chat_admin.json
+backend/data/audit_log.json
+backend/data/extras_config.json
+
+# Backups locais do codigo
+*.bak
+*.bak_*

@@ -1,0 +1,9 @@
+{
+  "name": "Central do Servidor",
+  "short_name": "Servidor MC",
+  "start_url": "/mobile",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "orientation": "portrait"
+}
