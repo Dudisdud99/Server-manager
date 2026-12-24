@@ -18,8 +18,8 @@ O frontend está incluído no repositório e não precisa de Node.js nem de um p
 Clone o repositório e entre na pasta do projeto:
 
 ```bash
-git clone <URL_DO_REPOSITORIO>
-cd central_servidor_web
+git clone https://github.com/Dudisdud99/Server-manager.git
+cd Server-manager
 ```
 
 Crie e ative um ambiente virtual Python:
