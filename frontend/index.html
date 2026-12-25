@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#020617" />
+  <meta name="theme-color" content="#17191c" />
   <title>Central do Servidor • Minecraft & Ubuntu</title>
   <link rel="icon" href="/static/favicon.ico" type="image/x-icon" />
   <link rel="stylesheet" href="/static/vendor/tailwind.min.css" />
@@ -11,14 +11,7 @@
   <link rel="stylesheet" href="/static/css/style.css" />
   <style>
     .hidden { display: none !important; }
-    body { background: #020617; color: #f1f5f9; }
-    .bg-slate-950 { background-color: #020617 !important; }
-    .bg-slate-900 { background-color: #0f172a !important; }
-    .bg-slate-800 { background-color: #1e293b !important; }
-    .border-slate-800 { border-color: #1e293b !important; }
-    .border-slate-700 { border-color: #334155 !important; }
     #hub-servidores-container { max-width: 1440px; margin: 0 auto; }
-    .hub-tab-ativo { background: #2563eb !important; color: #fff !important; }
     #hub-servidores-container button:disabled { opacity: .5; cursor: not-allowed; }
     #hub-feedback[data-tipo="erro"] { color: #fca5a5; }
   </style>
@@ -161,6 +154,7 @@
         <button onclick="abrirAba('ubuntu-arquivos')" data-aba="ubuntu-arquivos" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">⇄ Arquivos Ubuntu</button>
         <button onclick="abrirAba('ubuntu-terminal')" data-aba="ubuntu-terminal" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">🐧 Terminal Ubuntu</button>
         <button onclick="abrirAba('ubuntu-metricas')" data-aba="ubuntu-metricas" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">📊 Métricas Ubuntu</button>
+        <button onclick="abrirAba('ubuntu-recursos')" data-aba="ubuntu-recursos" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">🛡️ Gestão de recursos</button>
         <button onclick="abrirAba('ubuntu-energia')" data-aba="ubuntu-energia" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">⚡ Energia do computador</button>
         <button onclick="abrirAba('usuarios-sistema')" data-aba="usuarios-sistema" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg text-amber-300">👥 Usuários do sistema</button>
         <button onclick="abrirAba('ubuntu-codigo')" data-aba="ubuntu-codigo" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">📦 Código</button>

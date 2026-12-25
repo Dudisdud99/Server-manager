@@ -1,7 +1,8 @@
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
+from fastapi.responses import Response
 
 from services import modpacks_service
 
@@ -13,6 +14,15 @@ class InstalarModrinthPayload(BaseModel):
     versao_mc: Optional[str] = None
     loader: Optional[str] = None
     limpar_mods_antigos: bool = True
+    versao_id: Optional[str] = None
+    trocar_instancia: bool = False
+    criar_backup: bool = True
+
+
+class InstalarModPayload(BaseModel):
+    projeto_id_ou_slug: str = Field(..., min_length=1, max_length=120)
+    versao_mc: str = Field(..., min_length=1, max_length=32)
+    loader: str = Field(..., min_length=1, max_length=32)
 
 
 def _usuario_atual(request: Request) -> Dict[str, Any]:
@@ -29,18 +39,45 @@ async def buscar_modrinth(
     versao_mc: Optional[str] = Query(default=None),
     loader: Optional[str] = Query(default=None),
     limite: int = Query(default=12, ge=1, le=25),
+    tipo: Literal["mod", "modpack"] = "modpack",
     usuario: Dict[str, Any] = Depends(_usuario_atual),
 ):
     try:
         modpacks_service._obter_servidor_autorizado(server_id, usuario)
-        resultados = modpacks_service.buscar_modrinth(q, versao_mc=versao_mc, loader=loader, limite=limite)
+        resultados = modpacks_service.buscar_modrinth(
+            q, versao_mc=versao_mc, loader=loader, limite=limite, tipo=tipo
+        )
         return {"resultados": resultados}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Erro ao consultar Modrinth: {exc}")
+
+
+@router.get("/previsualizar-modrinth")
+async def previsualizar_modrinth(
+    server_id: str,
+    projeto_id_ou_slug: str = Query(..., min_length=1, max_length=120),
+    versao_mc: Optional[str] = Query(default=None),
+    loader: Optional[str] = Query(default=None),
+    usuario: Dict[str, Any] = Depends(_usuario_atual),
+):
+    try:
+        return modpacks_service.previsualizar_modpack_modrinth(
+            usuario, server_id, projeto_id_ou_slug, versao_mc, loader
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Falha ao consultar versão do modpack: {exc}")
 
 
 @router.post("/instalar-modrinth")
@@ -50,21 +87,68 @@ async def instalar_modrinth(
     usuario: Dict[str, Any] = Depends(_usuario_atual),
 ):
     try:
-        return modpacks_service.instalar_modpack_modrinth(
+        return await modpacks_service.instalar_modpack_modrinth(
             usuario=usuario,
             server_id=server_id,
             projeto_id_ou_slug=body.projeto_id_ou_slug,
             versao_mc=body.versao_mc,
             loader=body.loader,
             limpar_mods_antigos=body.limpar_mods_antigos,
+            versao_id=body.versao_id,
+            trocar_instancia=body.trocar_instancia,
+            criar_backup=body.criar_backup,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
+
+@router.post("/instalar-mod")
+async def instalar_mod(
+    server_id: str,
+    body: InstalarModPayload,
+    usuario: Dict[str, Any] = Depends(_usuario_atual),
+):
+    try:
+        return modpacks_service.instalar_mod_modrinth(
+            usuario,
+            server_id,
+            body.projeto_id_ou_slug,
+            body.versao_mc,
+            body.loader,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Falha ao instalar o mod: {exc}")
+
+
+@router.post("/restaurar-instancia")
+async def restaurar_instancia(
+    server_id: str,
+    usuario: Dict[str, Any] = Depends(_usuario_atual),
+):
+    try:
+        return await modpacks_service.restaurar_instancia_anterior(usuario, server_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Falha ao restaurar a instância anterior: {exc}")
 
 @router.post("/montar-customizado")
 async def montar_customizado(
@@ -116,6 +200,50 @@ async def listar_mods(
 ):
     try:
         return modpacks_service.listar_mods_servidor(usuario, server_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+
+@router.get("/diorama")
+async def verificar_diorama(
+    server_id: str,
+    usuario: Dict[str, Any] = Depends(_usuario_atual),
+):
+    try:
+        return modpacks_service.verificar_diorama(usuario, server_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+
+@router.get("/exportar-cliente")
+async def exportar_modpack_cliente(
+    server_id: str,
+    usuario: Dict[str, Any] = Depends(_usuario_atual),
+):
+    try:
+        conteudo, nome, _ = modpacks_service.exportar_modpack_cliente(usuario, server_id)
+        return Response(
+            content=conteudo,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+
+@router.delete("/mods")
+async def limpar_modpack(
+    server_id: str,
+    usuario: Dict[str, Any] = Depends(_usuario_atual),
+):
+    try:
+        return modpacks_service.limpar_modpack_servidor(usuario, server_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except PermissionError as exc:

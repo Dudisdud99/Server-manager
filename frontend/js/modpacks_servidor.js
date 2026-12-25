@@ -1,4 +1,5 @@
 (function () {
+  let tipoPesquisaModrinth = "mod";
   const tokenAtual = () => localStorage.getItem("mc_painel_token") || "";
   const servidorId = () => localStorage.getItem("mc_servidor_ativo_id") || "";
   const escapar = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ({
@@ -10,6 +11,18 @@
     const dados = window.__HUB_SERVIDORES__ || {};
     const todos = [...(dados.meus_servidores || []), ...(dados.servidores_comunidade || [])];
     return window.__SERVIDOR_ATIVO__ || todos.find((s) => s.id === id) || { id };
+  }
+
+  function atualizarServidorSelecionado(novoServidor) {
+    if (!novoServidor) return;
+    const atualizado = { ...servidorSelecionado(), ...novoServidor };
+    window.__SERVIDOR_ATIVO__ = atualizado;
+    const dados = window.__HUB_SERVIDORES__ || {};
+    for (const chave of ["meus_servidores", "servidores_comunidade"]) {
+      const lista = dados[chave] || [];
+      const indice = lista.findIndex((servidor) => servidor.id === atualizado.id);
+      if (indice >= 0) lista[indice] = atualizado;
+    }
   }
 
   function ehSomenteLeitura(servidor) {
@@ -67,26 +80,33 @@
     const tbody = document.getElementById("lista-mods-servidor");
     if (!tbody) return;
     if (!mods.length) {
-      tbody.innerHTML = '<tr><td class="py-3 text-sm text-slate-500" colspan="5">Nenhum mod instalado.</td></tr>';
+      tbody.innerHTML = `
+        <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/60 px-5 py-10 text-center">
+          <div class="mb-2 text-3xl">🧩</div>
+          <p class="font-semibold text-slate-200">Nenhum mod instalado ainda</p>
+          <p class="mt-1 text-sm text-slate-400">Abra a pesquisa para adicionar mods ou modpacks compatíveis.</p>
+        </div>`;
       return;
     }
     tbody.innerHTML = mods.map((mod) => `
-      <tr class="border-t border-slate-800">
-        <td class="py-2 pr-3">
-          <div class="text-sm text-slate-200">${escapar(mod.nome)}</div>
-          <div class="break-all text-xs text-slate-500">${escapar(mod.arquivo)}</div>
-        </td>
-        <td class="py-2 pr-3 text-xs text-slate-400">${escapar(mod.versao)}</td>
-        <td class="py-2 pr-3 text-xs text-slate-400">${Number(mod.tamanho_mb || 0).toFixed(2)} MB</td>
-        <td class="py-2 pr-3 text-xs">${mod.ativo
-          ? '<span class="text-emerald-300">Ativo</span>'
-          : '<span class="text-slate-500">Desativado</span>'}</td>
-        <td class="py-2 text-right">${somenteLeitura ? "" : `
+      <article class="installed-mod-row grid items-center gap-3 border-b border-slate-800/80 px-3 py-3 last:border-0">
+        <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-xl">🧩</div>
+        <div class="min-w-0">
+          <div class="truncate text-sm font-bold text-slate-100">${escapar(mod.nome || mod.id || mod.arquivo)}</div>
+          <div class="truncate text-xs text-slate-500">${escapar(mod.arquivo)} · ${Number(mod.tamanho_mb || 0).toFixed(2)} MB</div>
+        </div>
+        <div class="min-w-0">
+          <div class="truncate text-xs font-semibold text-slate-200">${escapar(mod.versao || "Versão desconhecida")}</div>
+          <div class="text-xs ${mod.ativo ? "text-emerald-300" : "text-slate-500"}">${mod.ativo ? "Ativo" : "Desativado"}</div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-1.5">${somenteLeitura ? "" : `
           ${mod.atualizacao ? `<button type="button" data-atualizar-mod="${escapar(mod.arquivo)}"
-            class="mr-1 rounded bg-amber-700 px-2.5 py-1 text-xs text-white">Atualizar</button>` : ""}
+            class="rounded-lg bg-amber-700 px-2.5 py-1.5 text-xs font-semibold text-white">Atualizar</button>` : ""}
           <button type="button" data-alternar-mod="${escapar(mod.arquivo)}"
-            class="rounded bg-slate-800 px-2.5 py-1 text-xs text-slate-200">${mod.ativo ? "Desativar" : "Ativar"}</button>`}</td>
-      </tr>
+            class="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200">${mod.ativo ? "Desativar" : "Ativar"}</button>
+          ${mod.arquivo.endsWith(".jar") ? `<button type="button" data-remover-mod="${escapar(mod.arquivo)}"
+            class="rounded-lg bg-red-950/50 px-2.5 py-1.5 text-xs font-semibold text-red-200" aria-label="Remover ${escapar(mod.nome || mod.arquivo)}">Remover</button>` : ""}`}</div>
+      </article>
     `).join("");
     tbody.querySelectorAll("[data-alternar-mod]").forEach((botao) => {
       botao.addEventListener("click", () => alternarEstadoMod(botao.dataset.alternarMod));
@@ -95,16 +115,27 @@
       const mod = mods.find((item) => item.arquivo === botao.dataset.atualizarMod);
       botao.addEventListener("click", () => atualizarMod(mod));
     });
+    tbody.querySelectorAll("[data-remover-mod]").forEach((botao) => {
+      botao.addEventListener("click", () => removerMod(botao.dataset.removerMod));
+    });
   }
 
   async function carregarMods() {
     try {
       const busca = document.getElementById("filtro-mods-servidor")?.value || "";
-      const resp = await fetch(`/api/mods/?busca=${encodeURIComponent(busca)}`);
-      const dados = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(dados.detail || `Falha HTTP ${resp.status}`);
-      const mods = dados.mods || [];
-      renderizarListaMods(mods, ehSomenteLeitura(servidorSelecionado()));
+      const somenteLeitura = ehSomenteLeitura(servidorSelecionado());
+      let mods;
+      if (somenteLeitura) {
+        const dados = await requisicao("/mods");
+        const termo = busca.toLocaleLowerCase();
+        mods = (dados.mods || []).filter((mod) => mod.arquivo.toLocaleLowerCase().includes(termo));
+      } else {
+        const resp = await fetch(`/api/mods/?busca=${encodeURIComponent(busca)}`);
+        const dados = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(dados.detail || `Falha HTTP ${resp.status}`);
+        mods = dados.mods || [];
+      }
+      renderizarListaMods(mods, somenteLeitura);
       const contador = document.getElementById("contador-mods-servidor");
       if (contador) contador.textContent = `${mods.length} mod(s)`;
     } catch (erro) {
@@ -121,6 +152,17 @@
       definirStatus(`Estado do mod ${nome} atualizado.`);
     } catch (erro) {
       definirStatus(erro.message, true);
+    }
+  }
+
+  async function removerMod(nome) {
+    if (!confirm(`Remover ${nome} do servidor?`)) return;
+    try {
+      await requisicao(`/mods/${encodeURIComponent(nome)}`, { method: "DELETE" });
+      await carregarMods();
+      definirStatus(`Mod ${nome} removido. Reinicie o servidor para aplicar.`);
+    } catch (erro) {
+      definirStatus(`Não foi possível remover ${nome}: ${erro.message}`, true);
     }
   }
 
@@ -174,37 +216,82 @@
     const loader = document.getElementById("busca-modrinth-loader").value;
     const box = document.getElementById("resultados-modrinth");
     if (!query) {
-      definirStatus("Informe o nome do modpack para buscar.", true);
+      definirStatus("Digite o nome do projeto que deseja encontrar.", true);
       return;
     }
-    box.textContent = "Buscando no Modrinth...";
+    box.innerHTML = '<p class="text-sm text-slate-400">Buscando no Modrinth...</p>';
     try {
-      const params = new URLSearchParams({ q: query });
+      const params = new URLSearchParams({ q: query, tipo: tipoPesquisaModrinth });
       if (versao) params.set("versao_mc", versao);
       if (loader) params.set("loader", loader);
       const dados = await requisicao(`/buscar-modrinth?${params}`);
       const resultados = dados.resultados || [];
       if (!resultados.length) {
-        box.innerHTML = '<p class="text-sm text-slate-500">Nenhum modpack encontrado. Tente outro termo ou remova os filtros.</p>';
+        box.innerHTML = '<p class="rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">Nenhum resultado compatível. Tente outro nome ou ajuste os filtros de versão e loader.</p>';
         return;
       }
       box.innerHTML = resultados.map((item, index) => `
-        <article class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 p-3">
+        <article class="modrinth-project-card grid items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
+          ${item.icone
+            ? `<img class="h-12 w-12 rounded-xl border border-slate-700 object-cover" src="${escapar(item.icone)}" alt="" loading="lazy" />`
+            : '<div class="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-2xl">🧩</div>'}
           <div class="min-w-0">
-            <h4 class="font-semibold text-white">${escapar(item.titulo)}</h4>
-            <p class="text-xs text-slate-400">${escapar(item.autor)} · ${Number(item.downloads || 0).toLocaleString()} downloads</p>
-            <p class="mt-1 text-xs text-slate-500">${escapar(item.descricao)}</p>
+            <h3 class="truncate text-base font-bold text-white">${escapar(item.titulo)}</h3>
+            <p class="mt-0.5 truncate text-xs text-slate-400">por ${escapar(item.autor || "Autor desconhecido")} · ${Number(item.downloads || 0).toLocaleString()} downloads</p>
+            <p class="mt-1 text-sm text-slate-300">${escapar(item.descricao || "")}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              ${(item.categorias || []).slice(0, 5).map((categoria) => `<span class="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">${escapar(categoria)}</span>`).join("")}
+            </div>
           </div>
           <button type="button" data-instalar-modrinth="${index}"
-            class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white">Instalar</button>
+            class="min-h-10 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white">${tipoPesquisaModrinth === "mod" ? "+ Adicionar" : "Ver requisitos"}</button>
         </article>
       `).join("");
       box.querySelectorAll("[data-instalar-modrinth]").forEach((botao) => {
-        botao.addEventListener("click", () => instalarModrinth(resultados[Number(botao.dataset.instalarModrinth)]));
+        const projeto = resultados[Number(botao.dataset.instalarModrinth)];
+        botao.addEventListener("click", () => tipoPesquisaModrinth === "mod"
+          ? instalarModIndividual(projeto)
+          : instalarModrinth(projeto));
       });
     } catch (erro) {
-      box.textContent = erro.message;
+      box.innerHTML = `<p class="rounded-xl border border-red-800/60 bg-red-950/30 p-4 text-sm text-red-200">${escapar(erro.message)}</p>`;
       definirStatus(`Busca no Modrinth falhou: ${erro.message}`, true);
+    }
+  }
+
+  function selecionarTipoPesquisa(tipo) {
+    tipoPesquisaModrinth = tipo === "mod" ? "mod" : "modpack";
+    document.querySelectorAll("[data-tipo-modrinth]").forEach((botao) => {
+      const ativo = botao.dataset.tipoModrinth === tipoPesquisaModrinth;
+      botao.classList.toggle("bg-green-600", ativo);
+      botao.classList.toggle("text-white", ativo);
+      botao.classList.toggle("text-slate-300", !ativo);
+      botao.setAttribute("aria-selected", String(ativo));
+    });
+    const busca = document.getElementById("busca-modrinth-q");
+    if (busca) busca.placeholder = tipoPesquisaModrinth === "mod"
+      ? "Buscar mods (ex.: Sodium)"
+      : "Buscar modpacks (ex.: Adrenaline)";
+    document.getElementById("resultados-modrinth").replaceChildren();
+  }
+
+  async function instalarModIndividual(projeto) {
+    const params = {
+      projeto_id_ou_slug: projeto?.slug || projeto?.project_id,
+      versao_mc: document.getElementById("busca-modrinth-mc").value.trim(),
+      loader: document.getElementById("busca-modrinth-loader").value,
+    };
+    if (!params.projeto_id_ou_slug) return;
+    definirStatus(`Adicionando ${projeto.titulo}...`);
+    try {
+      const dados = await requisicao("/instalar-mod", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+      definirStatus(`${dados.projeto} foi adicionado. Reinicie o servidor para aplicar.`);
+      await carregarMods();
+    } catch (erro) {
+      definirStatus(`Não foi possível adicionar ${projeto.titulo}: ${erro.message}`, true);
     }
   }
 
@@ -212,25 +299,74 @@
     const servidor = servidorSelecionado();
     const nome = projeto?.slug || projeto?.project_id;
     if (!nome) return;
-    if (!confirm(`Instalar "${projeto.titulo}" no servidor "${servidor.nome}"? Os mods atuais serão substituídos.`)) return;
-    definirStatus(`Instalando ${projeto.titulo}...`);
     try {
+      const paramsPreview = new URLSearchParams({
+        projeto_id_ou_slug: nome,
+        versao_mc: document.getElementById("busca-modrinth-mc").value.trim(),
+        loader: document.getElementById("busca-modrinth-loader").value,
+      });
+      definirStatus(`Verificando os requisitos de ${projeto.titulo}...`);
+      const preview = await requisicao(`/previsualizar-modrinth?${paramsPreview}`);
+      const mudaraInstancia = preview.versao_mc !== String(servidor.versao_mc || "")
+        || preview.loader !== String(servidor.loader || "").toLowerCase();
+      const alertaVersao = mudaraInstancia
+        ? `\n\nMinecraft/loader atual: ${servidor.versao_mc || "?"} · ${servidor.loader || "?"}\nRequisitos: ${preview.versao_mc} · ${preview.loader}\nSerá criada uma nova instância Crafty. O mundo e a instância atual não serão apagados; ela ficará disponível para restauração.`
+        : `\n\nVersão necessária: Minecraft ${preview.versao_mc} · ${preview.loader}.`;
+      const pergunta = `Substituir o conteúdo de mods do servidor "${servidor.nome}" pelo modpack "${preview.titulo}" (${preview.versao_modpack || "versão atual"})? Todos os mods atuais serão substituídos.${alertaVersao}\n\n${document.getElementById("modpack-criar-backup")?.checked ? "Será criado um backup completo antes da alteração." : "O backup adicional está desativado; a instância anterior continuará preservada em caso de troca de versão."}`;
+      if (!confirm(pergunta)) return;
+
+      definirStatus(`Instalando ${preview.titulo}...`);
       const dados = await requisicao("/instalar-modrinth", {
         method: "POST",
         body: JSON.stringify({
           projeto_id_ou_slug: nome,
-          versao_mc: document.getElementById("busca-modrinth-mc").value.trim(),
-          loader: document.getElementById("busca-modrinth-loader").value || null,
+          versao_mc: preview.versao_mc,
+          loader: preview.loader,
+          versao_id: preview.versao_id,
           limpar_mods_antigos: true,
+          trocar_instancia: mudaraInstancia,
+          criar_backup: Boolean(document.getElementById("modpack-criar-backup")?.checked),
         }),
       });
-      definirStatus(`Modpack ${dados.servidor?.modpack?.nome_modpack || projeto.titulo} instalado (${dados.mods_instalados?.length || 0} mods).`);
+      atualizarServidorSelecionado(dados.servidor);
+      definirStatus(`Modpack ${dados.servidor?.modpack?.nome_modpack || projeto.titulo} instalado (${dados.mods_instalados?.length || 0} mods).${dados.backup ? ` Backup: ${dados.backup}.` : ""}${mudaraInstancia ? " A nova instância está parada; inicie-a quando estiver pronto." : ""}`);
       atualizarResumoModpack(dados.servidor?.modpack);
       document.getElementById("tela-busca-modpack")?.classList.add("hidden");
       document.getElementById("tela-mods-instalados")?.classList.remove("hidden");
+      document.getElementById("btn-restaurar-instancia")?.classList.toggle("hidden", !dados.rollback_disponivel);
       await carregarMods();
     } catch (erro) {
       definirStatus(`Falha ao instalar modpack: ${erro.message}`, true);
+    }
+  }
+
+  async function limparModpack() {
+    const servidor = servidorSelecionado();
+    if (!confirm(`Remover todos os arquivos .jar e limpar o modpack de "${servidor.nome}"? O mundo e os dados do servidor serão mantidos.`)) return;
+    definirStatus("Limpando os mods do servidor...");
+    try {
+      const dados = await requisicao("/mods", { method: "DELETE" });
+      atualizarServidorSelecionado(dados.servidor);
+      atualizarResumoModpack(dados.servidor?.modpack);
+      definirStatus(`${dados.removidos?.length || 0} arquivo(s) de mod removido(s). O mundo foi mantido.`);
+      await carregarMods();
+    } catch (erro) {
+      definirStatus(`Não foi possível limpar o modpack: ${erro.message}`, true);
+    }
+  }
+
+  async function restaurarInstanciaAnterior() {
+    const servidor = servidorSelecionado();
+    if (!confirm(`Restaurar a instância Minecraft anterior de "${servidor.nome}"? A instância atual será mantida como opção de retorno.`)) return;
+    definirStatus("Restaurando a instância Crafty anterior...");
+    try {
+      const dados = await requisicao("/restaurar-instancia", { method: "POST" });
+      atualizarServidorSelecionado(dados.servidor);
+      document.getElementById("btn-restaurar-instancia")?.classList.toggle("hidden", !dados.servidor?.rollback_disponivel);
+      definirStatus(`Instância anterior restaurada: Minecraft ${dados.servidor?.versao_mc || "?"} · ${dados.servidor?.loader || "?"}. Ela está parada; inicie-a quando estiver pronto.`);
+      await carregarTelaModpack();
+    } catch (erro) {
+      definirStatus(`Não foi possível restaurar a instância: ${erro.message}`, true);
     }
   }
 
@@ -238,16 +374,39 @@
     const select = document.getElementById("select-jars-reaproveitar");
     try {
       const dados = await requisicao("/jars-existentes");
-      select.innerHTML = (dados.jars || []).map((jar) => `
-        <option value="${escapar(jar.caminho)}">${escapar(jar.servidor_id)} · ${escapar(jar.arquivo)}</option>
-      `).join("");
+      const jars = dados.jars || [];
+      select.innerHTML = jars.length ? jars.map((jar) => `
+        <option value="${escapar(jar.caminho)}">${escapar(jar.servidor_nome || jar.servidor_id)} · ${escapar(jar.arquivo)}</option>
+      `).join("") : '<option disabled>Nenhum mod disponível para reutilizar</option>';
     } catch (erro) {
       definirStatus(`Falha ao carregar mods reaproveitáveis: ${erro.message}`, true);
     }
   }
 
+  function atualizarResumoArquivosCustomizados() {
+    const arquivos = Array.from(document.getElementById("custom-mp-arquivos")?.files || []);
+    const resumo = document.getElementById("custom-mp-arquivos-resumo");
+    const lista = document.getElementById("custom-mp-arquivos-lista");
+    if (resumo) {
+      resumo.textContent = arquivos.length
+        ? `${arquivos.length} arquivo(s) selecionado(s)`
+        : "Nenhum arquivo selecionado";
+    }
+    if (lista) {
+      lista.innerHTML = arquivos.length
+        ? arquivos.slice(0, 3).map((arquivo) => `
+            <span class="max-w-full truncate rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-300">${escapar(arquivo.name)}</span>
+          `).join("") + (arquivos.length > 3
+            ? `<span class="self-center text-xs text-slate-500">+${arquivos.length - 3} mais</span>`
+            : "")
+        : "";
+    }
+  }
+
   async function montarModpack(event) {
     event.preventDefault();
+    if (document.getElementById("custom-mp-limpar").checked
+      && !confirm("O modpack personalizado substituirá os mods .jar atuais. O mundo será mantido e um backup completo será criado antes da alteração. Continuar?")) return;
     const formData = new FormData();
     formData.set("nome_modpack", document.getElementById("custom-mp-nome").value.trim());
     formData.set("versao_mc", document.getElementById("custom-mp-versao").value.trim());
@@ -260,7 +419,8 @@
     definirStatus("Montando modpack customizado...");
     try {
       const dados = await requisicao("/montar-customizado", { method: "POST", body: formData });
-      definirStatus(`Modpack salvo. ${dados.mods_adicionados?.length || 0} arquivos adicionados.`);
+      atualizarServidorSelecionado(dados.servidor);
+      definirStatus(`Modpack salvo. ${dados.mods_adicionados?.length || 0} arquivos adicionados.${dados.backup ? ` Backup: ${dados.backup}.` : ""}`);
       atualizarResumoModpack(dados.servidor?.modpack);
       document.getElementById("tela-busca-modpack")?.classList.add("hidden");
       document.getElementById("tela-mods-instalados")?.classList.remove("hidden");
@@ -277,7 +437,8 @@
     const temModpack = Boolean(mp.nome_modpack);
     const principal = document.getElementById("conteudo-principal");
     if (!principal) return;
-    const versaoMc = servidor.versao_mc || "26.2";
+    const versaoMc = servidor.versao_mc || "";
+    const loaderAtual = String(servidor.loader || "vanilla").toLowerCase();
 
     principal.innerHTML = `
       <div class="space-y-5">
@@ -292,34 +453,36 @@
           <header class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-5">
             <div>
               <h2 class="text-xl font-bold text-white">Mods instalados · ${escapar(servidor.nome)}</h2>
-              <p id="modpack-atual-nome" class="text-xs text-slate-400">${mp.nome_modpack ? `Modpack: ${escapar(mp.nome_modpack)}` : "Gerencie os mods instalados neste servidor."}</p>
+              <p id="modpack-atual-nome" class="mt-1 text-sm text-slate-400">${mp.nome_modpack ? `Modpack: ${escapar(mp.nome_modpack)}` : "Gerencie os mods instalados neste servidor."}</p>
+              <p class="mt-1 text-xs text-slate-500">Minecraft ${escapar(servidor.versao_mc || "—")} · ${(servidor.loader || "vanilla").toUpperCase()}</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <input id="filtro-mods-servidor" type="search" placeholder="Filtrar mods..."
-                class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
-              <input id="versao-mc-mods" type="text" value="${escapar(versaoMc)}" aria-label="Versão do Minecraft"
-                class="w-28 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
-              ${somenteLeitura ? "" : `
-                <button id="btn-verificar-updates" type="button" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm text-white">Verificar atualizações</button>
-                <a href="/api/extras/modpack/baixar?token=${encodeURIComponent(tokenAtual())}&server_id=${encodeURIComponent(servidorId())}"
-                  class="rounded-lg bg-sky-700 px-3 py-2 text-sm text-white">Exportar .ZIP</a>
-                <button id="btn-ir-busca-modpack" type="button" class="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white">Buscar / substituir modpack</button>`}
-            </div>
+            ${somenteLeitura ? "" : `
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="versao-mc-mods" type="hidden" value="${escapar(versaoMc)}" />
+                <button id="btn-verificar-updates" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200">Verificar atualizações</button>
+                <button id="btn-limpar-modpack" type="button" class="rounded-lg bg-red-950/60 px-3 py-2 text-sm font-semibold text-red-200">Limpar modpack</button>
+                <button id="btn-restaurar-instancia" type="button" class="${servidor.rollback_disponivel ? "" : "hidden"} rounded-lg bg-amber-900/50 px-3 py-2 text-sm font-semibold text-amber-200">Restaurar versão anterior</button>
+                <button id="btn-ir-busca-modpack" type="button" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white">+ Pesquisar mods / modpacks</button>
+              </div>`}
+            <a id="btn-exportar-modpack" href="/api/servidores/${encodeURIComponent(servidorId())}/modpacks/exportar-cliente?token=${encodeURIComponent(tokenAtual())}"
+              class="modpack-export-cta flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg">
+              ⬇ Baixar modpack para jogar
+            </a>
           </header>
           <section class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <div class="mb-3 flex items-center justify-between">
-              <h3 class="font-bold text-white">Mods instalados neste servidor</h3>
-              <span id="contador-mods-servidor" class="text-xs text-slate-400">0 mod(s)</span>
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-white">Conteúdo instalado</h3>
+                <p class="mt-0.5 text-xs text-slate-400">Mods encontrados na pasta deste servidor.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="filtro-mods-servidor" type="search" placeholder="Filtrar mods..."
+                  aria-label="Filtrar mods instalados"
+                  class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+                <span id="contador-mods-servidor" class="whitespace-nowrap text-xs text-slate-400">0 mods</span>
+              </div>
             </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left">
-                <thead><tr class="text-xs text-slate-400">
-                  <th class="pb-2">Mod / arquivo</th><th class="pb-2">Versão</th><th class="pb-2">Tamanho</th>
-                  <th class="pb-2">Estado</th><th class="pb-2 text-right">Ações</th>
-                </tr></thead>
-                <tbody id="lista-mods-servidor"></tbody>
-              </table>
-            </div>
+            <div id="lista-mods-servidor" class="divide-y divide-slate-800/80"></div>
           </section>
         </section>
 
@@ -327,48 +490,107 @@
         <section id="tela-busca-modpack" class="hidden space-y-5">
           <header class="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-5">
             <div>
-              <h2 class="text-xl font-bold text-white">Buscar modpack no Modrinth</h2>
-              <p class="text-xs text-slate-400">A instalação substituirá os mods atualmente instalados neste servidor.</p>
+              <h2 class="text-xl font-bold text-white">Descobrir conteúdo no Modrinth</h2>
+              <p class="mt-1 text-sm text-slate-400">Encontre mods ou substitua o modpack atual, filtrando pela configuração deste servidor.</p>
             </div>
             <button type="button" id="btn-voltar-mods" class="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200">← Mods instalados</button>
           </header>
           <section class="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <form id="form-busca-modrinth" class="space-y-3">
-              <div class="grid grid-cols-1 gap-2 md:grid-cols-4">
-                <input id="busca-modrinth-q" type="search" placeholder="Buscar modpack (ex.: Adrenaline)"
-                  class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm md:col-span-2" />
-                <input id="busca-modrinth-mc" type="text" value="${escapar(versaoMc)}" placeholder="Versão MC"
-                  class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
-                <select id="busca-modrinth-loader" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
-                  <option value="">Qualquer loader</option>
-                  <option value="fabric" ${servidor.loader === "fabric" ? "selected" : ""}>Fabric</option>
-                  <option value="forge" ${servidor.loader === "forge" ? "selected" : ""}>Forge</option>
-                  <option value="neoforge" ${servidor.loader === "neoforge" ? "selected" : ""}>NeoForge</option>
-                  <option value="quilt" ${servidor.loader === "quilt" ? "selected" : ""}>Quilt</option>
-                </select>
+              <div class="modrinth-type-tabs flex w-fit gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1" role="tablist" aria-label="Tipo de conteúdo">
+                <button type="button" data-tipo-modrinth="mod" role="tab" aria-selected="true"
+                  class="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white">Mods</button>
+                <button type="button" data-tipo-modrinth="modpack" role="tab" aria-selected="false"
+                  class="rounded-lg px-4 py-2 text-sm font-bold text-slate-300">Modpacks</button>
               </div>
-              <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white">Buscar no Modrinth</button>
+              <div class="modrinth-search-filters grid grid-cols-1 gap-2">
+                <input id="busca-modrinth-q" type="search" placeholder="Buscar mods (ex.: Sodium)"
+                  aria-label="Buscar mods ou modpacks"
+                  class="modpack-control rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm" />
+                <input id="busca-modrinth-mc" type="text" value="${escapar(versaoMc)}" aria-label="Versão Minecraft"
+                  placeholder="Versão MC" class="modpack-control rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm" />
+                <select id="busca-modrinth-loader" aria-label="Loader do servidor"
+                  class="modpack-control rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm">
+                  <option value="fabric" ${loaderAtual === "fabric" ? "selected" : ""}>Fabric</option>
+                  <option value="forge" ${loaderAtual === "forge" ? "selected" : ""}>Forge</option>
+                  <option value="neoforge" ${loaderAtual === "neoforge" ? "selected" : ""}>NeoForge</option>
+                  <option value="quilt" ${loaderAtual === "quilt" ? "selected" : ""}>Quilt</option>
+                  <option value="minecraft" ${loaderAtual === "vanilla" || loaderAtual === "minecraft" ? "selected" : ""}>Vanilla</option>
+                </select>
+                <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white">Pesquisar</button>
+              </div>
+              <p class="text-xs text-slate-500">Filtros pré-selecionados: Minecraft ${escapar(versaoMc)} · ${loaderAtual.toUpperCase()}</p>
             </form>
-            <div id="resultados-modrinth" class="mt-4 space-y-2"></div>
-            <div class="mt-5 border-t border-slate-800 pt-4">
-              <h3 class="mb-3 font-semibold text-slate-200">Ou monte um modpack com arquivos .jar</h3>
-              <form id="form-montar-customizado" class="space-y-3">
-                <div class="grid grid-cols-1 gap-2 md:grid-cols-3">
-                  <input id="custom-mp-nome" type="text" required placeholder="Nome do modpack"
-                    class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
-                  <input id="custom-mp-versao" type="text" value="${escapar(servidor.versao_mc || "")}" required placeholder="Versão MC"
-                    class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
-                  <label class="flex items-center gap-2 text-xs text-slate-300">
-                    <input id="custom-mp-limpar" type="checkbox" /> Limpar mods anteriores
+            <div id="resultados-modrinth" class="mt-4 space-y-3"></div>
+            <label class="mt-5 flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-sm text-slate-300">
+              <input id="modpack-criar-backup" type="checkbox" checked class="mt-0.5 accent-emerald-500" />
+              <span><strong class="text-slate-100">Criar backup antes de substituir</strong><span class="mt-1 block text-xs leading-5 text-slate-400">A instância anterior também será mantida como opção de restauração se a versão do Minecraft mudar.</span></span>
+            </label>
+          </section>
+
+          <section class="rounded-xl border border-slate-800 bg-slate-900 p-5 sm:p-6">
+            <header class="mb-5 flex items-start gap-3">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-lg text-emerald-300">✦</div>
+              <div>
+                <h3 class="font-bold text-white">Criar um modpack personalizado</h3>
+                <p class="mt-1 text-sm leading-5 text-slate-400">Monte seu pacote com arquivos .jar ou reutilize mods de outros servidores. Esta opção é independente da pesquisa Modrinth.</p>
+              </div>
+            </header>
+            <form id="form-montar-customizado" class="space-y-5">
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <label class="block space-y-1.5">
+                  <span class="text-xs font-semibold text-slate-300">Nome do modpack</span>
+                  <input id="custom-mp-nome" type="text" required placeholder="Ex.: Aventura com amigos"
+                    class="modpack-control rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-3 text-sm" />
+                </label>
+                <label class="block space-y-1.5">
+                  <span class="text-xs font-semibold text-slate-300">Versão do Minecraft</span>
+                  <input id="custom-mp-versao" type="text" value="${escapar(servidor.versao_mc || "")}" required readonly
+                    class="modpack-control modpack-control-readonly rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-3 text-sm" />
+                  <span class="block text-xs text-slate-500">Usa a versão configurada neste servidor.</span>
+                </label>
+              </div>
+
+              <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+                <input id="custom-mp-limpar" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span>
+                  <span class="block text-sm font-semibold text-slate-200">Substituir os mods atuais</span>
+                  <span class="mt-1 block text-xs leading-5 text-slate-400">Remove os arquivos .jar existentes antes de adicionar os selecionados. O mundo não será alterado; um backup será criado.</span>
+                </span>
+              </label>
+
+              <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                <div class="space-y-2">
+                  <div>
+                    <p class="text-xs font-semibold text-slate-300">Adicionar arquivos .jar</p>
+                    <p class="mt-1 text-xs text-slate-500">Selecione um ou mais mods do seu computador.</p>
+                  </div>
+                  <label for="custom-mp-arquivos" class="modpack-upload-picker flex min-h-24 cursor-pointer items-center gap-4 rounded-xl border border-dashed border-slate-700 bg-slate-950/70 px-4 py-4 transition">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-lg text-emerald-300">↑</span>
+                    <span class="min-w-0">
+                      <span class="block text-sm font-semibold text-slate-100">Escolher arquivos .jar</span>
+                      <span id="custom-mp-arquivos-resumo" aria-live="polite" class="mt-1 block truncate text-xs text-slate-500">Nenhum arquivo selecionado</span>
+                    </span>
+                    <input id="custom-mp-arquivos" type="file" accept=".jar" multiple class="sr-only" aria-label="Selecionar arquivos de mod .jar" />
                   </label>
+                  <div id="custom-mp-arquivos-lista" class="flex flex-wrap gap-2"></div>
                 </div>
-                <input id="custom-mp-arquivos" type="file" accept=".jar" multiple class="block w-full text-sm text-slate-300" />
-                <label class="block text-xs text-slate-400">Reaproveitar mods de seus outros servidores</label>
-                <select id="select-jars-reaproveitar" multiple size="4"
-                  class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200"></select>
-                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white">Montar modpack</button>
-              </form>
-            </div>
+
+                <label class="block space-y-2">
+                  <span class="block text-xs font-semibold text-slate-300">Reutilizar mods de outros servidores</span>
+                  <span class="block text-xs text-slate-500">Selecione vários com Ctrl ou Command. Mods deste servidor também podem ser reaproveitados.</span>
+                  <select id="select-jars-reaproveitar" multiple size="5"
+                    class="modpack-control modpack-reuse-select w-full rounded-xl border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200"></select>
+                </label>
+              </div>
+
+              <div class="flex justify-end border-t border-slate-800 pt-4">
+                <button type="submit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500">
+                  Montar modpack
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </form>
           </section>
         </section>
         `}
@@ -379,24 +601,40 @@
       document.getElementById("btn-ir-busca-modpack")?.addEventListener("click", () => {
         document.getElementById("tela-mods-instalados").classList.add("hidden");
         document.getElementById("tela-busca-modpack").classList.remove("hidden");
+        selecionarTipoPesquisa("mod");
         carregarJarsExistentes();
       });
       document.getElementById("btn-voltar-mods")?.addEventListener("click", () => {
         document.getElementById("tela-busca-modpack").classList.add("hidden");
         document.getElementById("tela-mods-instalados").classList.remove("hidden");
       });
+      document.getElementById("btn-limpar-modpack")?.addEventListener("click", limparModpack);
+      document.getElementById("btn-restaurar-instancia")?.addEventListener("click", restaurarInstanciaAnterior);
       document.getElementById("btn-verificar-updates")?.addEventListener("click", verificarAtualizacoesMods);
       document.getElementById("filtro-mods-servidor")?.addEventListener("input", carregarMods);
+      document.querySelectorAll("[data-tipo-modrinth]").forEach((botao) => {
+        botao.addEventListener("click", () => selecionarTipoPesquisa(botao.dataset.tipoModrinth));
+      });
       document.getElementById("form-busca-modrinth")?.addEventListener("submit", (event) => {
         event.preventDefault();
         buscarModrinth();
       });
       document.getElementById("form-montar-customizado")?.addEventListener("submit", montarModpack);
+      document.getElementById("custom-mp-arquivos")?.addEventListener("change", atualizarResumoArquivosCustomizados);
     }
     await carregarMods();
   }
 
   window.renderizarGerenciamentoModpack = carregarTelaModpack;
+  window.abrirPesquisaModrinth = async (termo = "", tipo = "mod") => {
+    await carregarTelaModpack();
+    document.getElementById("tela-mods-instalados")?.classList.add("hidden");
+    document.getElementById("tela-busca-modpack")?.classList.remove("hidden");
+    selecionarTipoPesquisa(tipo);
+    const busca = document.getElementById("busca-modrinth-q");
+    if (busca) busca.value = termo;
+    if (termo) await buscarModrinth();
+  };
   window.addEventListener("servidor-ativo-alterado", () => {
     const aba = document.getElementById("conteudo-principal");
     if (aba && !document.getElementById("app-shell")?.classList.contains("hidden")) {

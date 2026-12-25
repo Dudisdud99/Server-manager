@@ -90,7 +90,8 @@ async def obter_status_servidor(
 ):
     try:
         servidor = servidores_service.obter_servidor_para_usuario(usuario, server_id)
-        if "visao-geral" not in servidores_service.permissoes_servidor_para_usuario(servidor, usuario):
+        permissoes = set(servidores_service.permissoes_servidor_para_usuario(servidor, usuario))
+        if not {"visao-geral", "controlar-servidor"}.intersection(permissoes):
             raise PermissionError("Você não tem permissão para visualizar o status deste servidor.")
         from services.servidor_context import definir_servidor_atual, restaurar_servidor_atual
 

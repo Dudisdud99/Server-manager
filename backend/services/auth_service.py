@@ -178,7 +178,12 @@ def montar_navegacao_usuario(sessao: dict | None) -> dict | None:
 
     abas_ubuntu = []
     if eh_admin or "servidor-ubuntu" in perms:
-        abas_ubuntu.extend(["ubuntu-arquivos", "ubuntu-terminal", "ubuntu-metricas"])
+        abas_ubuntu.extend([
+            "ubuntu-arquivos",
+            "ubuntu-terminal",
+            "ubuntu-metricas",
+            "ubuntu-recursos",
+        ])
     if eh_admin:
         abas_ubuntu.extend(["ubuntu-codigo", "usuarios-sistema"])
     if eh_admin or perms & {"reiniciar-pc", "desligar-pc"}:

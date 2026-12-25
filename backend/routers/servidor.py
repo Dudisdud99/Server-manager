@@ -1,6 +1,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from services import gestor_recursos_service
 from services.crafty_client import CraftyClient
+from services.servidor_context import obter_servidor_atual
 
 router = APIRouter(prefix="/api/servidor", tags=["Servidor"])
 crafty = CraftyClient()
@@ -25,8 +27,11 @@ async def acao_servidor(acao: str):
     if acao not in ACOES_PERMITIDAS:
         raise HTTPException(status_code=400, detail="Ação inválida.")
     try:
-        await crafty.executar_acao(acao)
+        servidor = obter_servidor_atual() or {}
+        await gestor_recursos_service.executar_acao_segura(servidor, acao, crafty)
         return {"ok": True, "acao": acao}
+    except gestor_recursos_service.LimiteRecursosError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Falha ao executar {acao}: {e}")
 

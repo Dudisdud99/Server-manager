@@ -33,13 +33,26 @@
     return botao;
   }
 
-  function criarCard(servidor, comunidade, dados, proprio = false) {
+  function criarCard(servidor, comunidade, dados, statusElements, proprio = false) {
     const card = document.createElement("article");
-    card.className = "bg-slate-950 border border-slate-700 rounded-xl p-4 space-y-3";
+    card.className = "hub-server-card group relative overflow-hidden rounded-xl border border-slate-700 bg-gradient-to-br from-slate-900 to-slate-950 p-4 space-y-3";
 
     const titulo = document.createElement("h3");
     titulo.className = "text-base font-bold text-white";
     titulo.textContent = servidor.nome;
+    const status = document.createElement("div");
+    status.className = "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs";
+    const estado = document.createElement("span");
+    estado.className = "hub-status-pill hub-status-pending";
+    estado.textContent = "Consultando status...";
+    const jogadores = document.createElement("span");
+    jogadores.className = "hub-player-count";
+    jogadores.textContent = "— jogadores";
+    status.append(estado, jogadores);
+    const referenciasStatus = statusElements.get(String(servidor.id)) || [];
+    referenciasStatus.push({ estado, jogadores });
+    statusElements.set(String(servidor.id), referenciasStatus);
+
     const meta = document.createElement("p");
     meta.className = "text-xs text-slate-400";
     meta.textContent = `${servidor.versao_mc || "Versão não informada"} · ${(servidor.loader || "vanilla").toUpperCase()} · Porta ${servidor.porta || "—"}`;
@@ -54,7 +67,7 @@
     const badges = document.createElement("div");
     badges.className = "flex flex-wrap gap-2 text-xs";
     const dono = document.createElement("span");
-    dono.className = "rounded bg-slate-800 px-2 py-1 text-slate-300";
+    dono.className = "rounded-md border border-slate-700 bg-slate-800/80 px-2 py-1 text-slate-300";
     dono.textContent = `Dono: ${servidor.dono || "—"}`;
     badges.appendChild(dono);
     if (servidor.ocultado_por_admin) {
@@ -68,7 +81,9 @@
     acoes.className = "flex flex-wrap gap-2";
     acoes.appendChild(criarBotao(
       proprio ? "Gerenciar" : "Abrir servidor",
-      "px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold",
+      proprio
+        ? "hub-manage-button"
+        : "min-h-10 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-slate-700",
       () => selecionarServidor(servidor)
     ));
 
@@ -94,11 +109,11 @@
       ));
     }
 
-    card.append(titulo, meta, modpack, badges, acoes);
+    card.append(titulo, status, meta, modpack, badges, acoes);
     return card;
   }
 
-  function desenharLista(elemento, servidores, comunidade, dados, vazio, proprio = false) {
+  function desenharLista(elemento, servidores, comunidade, dados, statusElements, vazio, proprio = false) {
     elemento.replaceChildren();
     if (!servidores.length) {
       const mensagem = document.createElement("p");
@@ -107,7 +122,41 @@
       elemento.appendChild(mensagem);
       return;
     }
-    servidores.forEach((srv) => elemento.appendChild(criarCard(srv, comunidade, dados, proprio)));
+    servidores.forEach((srv) => elemento.appendChild(criarCard(srv, comunidade, dados, statusElements, proprio)));
+  }
+
+  function carregarStatusHub(servidor, referencias) {
+    const permissoes = new Set(servidor.permissoes_usuario || []);
+    if (!permissoes.has("visao-geral") && !permissoes.has("controlar-servidor")) {
+      referencias.forEach(({ estado, jogadores }) => {
+        estado.className = "hub-status-pill hub-status-restricted";
+        estado.textContent = "Status sem permissão";
+        jogadores.textContent = "— jogadores";
+      });
+      return;
+    }
+
+    api(`/api/servidores/${encodeURIComponent(servidor.id)}/status`)
+      .then((status) => {
+        const online = Boolean(status.online);
+        const quantidade = Array.isArray(status.jogadores_online)
+          ? status.jogadores_online.length
+          : Number(status.jogadores_online) || 0;
+        const maximo = Number(status.jogadores_max) || 0;
+        referencias.forEach(({ estado, jogadores }) => {
+          estado.className = `hub-status-pill ${online ? "hub-status-online" : "hub-status-offline"}`;
+          estado.textContent = online ? "Online" : "Offline";
+          jogadores.textContent = `${quantidade} / ${maximo} jogadores`;
+        });
+      })
+      .catch((erro) => {
+        referencias.forEach(({ estado, jogadores }) => {
+          estado.className = "hub-status-pill hub-status-unavailable";
+          estado.textContent = "Status indisponível";
+          estado.title = erro.message;
+          jogadores.textContent = "— jogadores";
+        });
+      });
   }
 
   async function carregarHubServidores() {
@@ -120,11 +169,13 @@
     try {
       const dados = await api("/api/servidores");
       window.__HUB_SERVIDORES__ = dados;
+      const statusElements = new Map();
       desenharLista(
         meusEl,
         dados.meus_servidores || [],
         false,
         dados,
+        statusElements,
         "Você ainda não criou servidores.",
         true
       );
@@ -133,6 +184,7 @@
         dados.servidores_autorizados || [],
         false,
         dados,
+        statusElements,
         "Nenhum servidor foi compartilhado com você."
       );
       desenharLista(
@@ -140,8 +192,18 @@
         dados.servidores_comunidade || [],
         true,
         dados,
+        statusElements,
         "Ainda não há servidores publicados."
       );
+      const servidoresStatus = new Map();
+      [
+        ...(dados.meus_servidores || []),
+        ...(dados.servidores_autorizados || []),
+        ...(dados.servidores_comunidade || []),
+      ].forEach((servidor) => servidoresStatus.set(String(servidor.id), servidor));
+      servidoresStatus.forEach((servidor, id) => {
+        carregarStatusHub(servidor, statusElements.get(id) || []);
+      });
 
       const cota = dados.cota || {};
       const limite = cota.max_servidores == null ? "ilimitado" : cota.max_servidores;

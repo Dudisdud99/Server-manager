@@ -30,6 +30,198 @@ function _renderizarBotoesEnergiaUbuntu() {
   `;
 }
 
+function escaparTextoRecursosUbuntu(valor) {
+  return String(valor ?? "").replace(/[&<>"']/g, (caractere) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[caractere]);
+}
+
+function renderizarAbaUbuntuRecursos() {
+  const container = document.getElementById("conteudo-principal");
+  container.innerHTML = `
+    <div class="space-y-5">
+      <header class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <div class="flex items-start gap-3">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-xl text-emerald-300">🛡️</div>
+          <div>
+            <h2 class="text-lg font-bold text-white">Gestão de recursos Minecraft</h2>
+            <p class="mt-1 text-sm leading-5 text-slate-400">Defina limites do Ubuntu, estime quantos servidores cabem e escolha a prioridade de desligamento.</p>
+          </div>
+        </div>
+      </header>
+
+      <form id="form-recursos-ubuntu" class="space-y-5">
+        <section class="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div>
+            <h3 class="font-bold text-white">Proteção automática</h3>
+            <p class="mt-1 text-xs leading-5 text-slate-400">Quando ativa, bloqueia novas inicializações perto dos limites e monitora a carga para desligar um servidor com segurança.</p>
+          </div>
+          <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+            <input id="recursos-protecao-ativa" type="checkbox" class="mt-0.5 h-4 w-4 accent-emerald-500" />
+            <span>
+              <span class="block text-sm font-semibold text-slate-100">Ativar proteção e desligamento automático</span>
+              <span class="mt-1 block text-xs leading-5 text-slate-400">Desativada por padrão. Se o limite persistir, o servidor de menor prioridade será avisado e desligado após a contagem, mesmo com jogadores online.</span>
+            </span>
+          </label>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label class="space-y-1.5">
+              <span class="block text-xs font-semibold text-slate-300">Limite de CPU (%)</span>
+              <input id="recursos-limite-cpu" type="number" min="10" max="100" step="1" required class="ubuntu-recursos-input" />
+            </label>
+            <label class="space-y-1.5">
+              <span class="block text-xs font-semibold text-slate-300">Limite de RAM (%)</span>
+              <input id="recursos-limite-ram" type="number" min="10" max="100" step="1" required class="ubuntu-recursos-input" />
+            </label>
+            <label class="space-y-1.5">
+              <span class="block text-xs font-semibold text-slate-300">Temperatura máxima (°C)</span>
+              <input id="recursos-limite-temp" type="number" min="40" max="110" step="1" required class="ubuntu-recursos-input" />
+            </label>
+            <label class="space-y-1.5">
+              <span class="block text-xs font-semibold text-slate-300">RAM livre reservada (MiB)</span>
+              <input id="recursos-reserva-ram" type="number" min="256" max="65536" step="256" required class="ubuntu-recursos-input" />
+            </label>
+          </div>
+          <label class="block max-w-sm space-y-1.5">
+            <span class="block text-xs font-semibold text-slate-300">Minutos de aviso aos jogadores</span>
+            <input id="recursos-minutos-aviso" type="number" min="1" max="30" step="1" required class="ubuntu-recursos-input" />
+          </label>
+          <p class="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-100/80">
+            A parada automática envia avisos no chat, salva o mundo e então encerra o servidor. Se os sensores de temperatura não estiverem disponíveis no Ubuntu, a proteção térmica não poderá ser aplicada.
+          </p>
+        </section>
+
+        <section class="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div>
+            <h3 class="font-bold text-white">Estimativa e prioridade por servidor</h3>
+            <p class="mt-1 text-xs leading-5 text-slate-400">A prioridade 1 é mantida por mais tempo; 5 é desligada primeiro. Em empate, o sistema escolhe o servidor com menos jogadores. Estimativa 0 usa o consumo observado ou um padrão vanilla/com mods.</p>
+          </div>
+          <div id="recursos-lista-servidores" class="space-y-3">
+            <p class="text-sm text-slate-400">Carregando servidores do Crafty...</p>
+          </div>
+        </section>
+
+        <section class="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div>
+            <h3 class="font-bold text-white">Estimativas padrão para servidores sem histórico</h3>
+            <p class="mt-1 text-xs leading-5 text-slate-400">Valores iniciais de planejamento. Servidores com observações usam o consumo real com margem; você também pode definir um valor por servidor acima.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="space-y-1.5">
+              <span class="block text-xs font-semibold text-slate-300">Vanilla (MiB)</span>
+              <input id="recursos-ram-vanilla" type="number" min="512" max="65536" step="256" required class="ubuntu-recursos-input" />
+            </label>
+            <label class="space-y-1.5">
+              <span class="block text-xs font-semibold text-slate-300">Com mods (MiB)</span>
+              <input id="recursos-ram-mods" type="number" min="512" max="65536" step="256" required class="ubuntu-recursos-input" />
+            </label>
+          </div>
+        </section>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p id="recursos-feedback" role="status" class="text-sm text-slate-400"></p>
+          <button type="submit" class="min-h-11 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500">
+            Salvar configuração
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.getElementById("form-recursos-ubuntu").addEventListener("submit", salvarConfiguracaoRecursosUbuntu);
+  carregarConfiguracaoRecursosUbuntu();
+}
+
+async function carregarConfiguracaoRecursosUbuntu() {
+  const feedback = document.getElementById("recursos-feedback");
+  try {
+    const resposta = await fetch("/api/ubuntu/recursos/config");
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(dados.detail || `Falha HTTP ${resposta.status}`);
+    const config = dados.config || {};
+    document.getElementById("recursos-protecao-ativa").checked = Boolean(config.protecao_ativa);
+    document.getElementById("recursos-limite-cpu").value = config.limite_cpu_percent ?? 90;
+    document.getElementById("recursos-limite-ram").value = config.limite_ram_percent ?? 90;
+    document.getElementById("recursos-limite-temp").value = config.limite_temperatura_c ?? 80;
+    document.getElementById("recursos-reserva-ram").value = config.reserva_ram_mb ?? 2048;
+    document.getElementById("recursos-minutos-aviso").value = config.minutos_aviso ?? 1;
+    document.getElementById("recursos-ram-vanilla").value = config.ram_vanilla_mb ?? 2048;
+    document.getElementById("recursos-ram-mods").value = config.ram_mods_mb ?? 3072;
+
+    const lista = document.getElementById("recursos-lista-servidores");
+    const servidores = dados.servidores || [];
+    lista.innerHTML = servidores.length ? servidores.map((servidor) => `
+      <article class="grid grid-cols-1 items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4 md:grid-cols-[minmax(0,1fr)_160px_180px]">
+        <div class="min-w-0">
+          <h4 class="truncate text-sm font-semibold text-slate-100">${escaparTextoRecursosUbuntu(servidor.nome)}</h4>
+          <p class="mt-1 truncate text-xs text-slate-500">${escaparTextoRecursosUbuntu(servidor.versao_mc || "Versão desconhecida")} · ${servidor.mods_instalados ? `${servidor.mods_instalados} mods` : "Vanilla ou sem mods detectados"}${servidor.media_ram_mb ? ` · média observada ${servidor.media_ram_mb} MiB` : ""}</p>
+        </div>
+        <label class="space-y-1">
+          <span class="block text-[11px] font-semibold text-slate-400">Prioridade (1–5)</span>
+          <select data-prioridade-servidor="${escaparTextoRecursosUbuntu(servidor.id)}" class="ubuntu-recursos-input">
+            ${[1, 2, 3, 4, 5].map((prioridade) => `<option value="${prioridade}" ${Number(servidor.prioridade) === prioridade ? "selected" : ""}>${prioridade}${prioridade === 1 ? " · manter" : prioridade === 5 ? " · desligar primeiro" : ""}</option>`).join("")}
+          </select>
+        </label>
+        <label class="space-y-1">
+          <span class="block text-[11px] font-semibold text-slate-400">RAM estimada (MiB)</span>
+          <input data-estimativa-servidor="${escaparTextoRecursosUbuntu(servidor.id)}" type="number" min="0" max="65536" step="256" value="${Number(servidor.estimativa_ram_mb) || 0}" class="ubuntu-recursos-input" />
+          <span class="block text-[10px] text-slate-500">0 = estimar automaticamente</span>
+        </label>
+      </article>
+    `).join("") : '<p class="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-400">Nenhum servidor Crafty encontrado.</p>';
+    feedback.textContent = "";
+  } catch (erro) {
+    feedback.textContent = `Não foi possível carregar a configuração: ${erro.message}`;
+    feedback.className = "text-sm text-red-300";
+  }
+}
+
+async function salvarConfiguracaoRecursosUbuntu(event) {
+  event.preventDefault();
+  const feedback = document.getElementById("recursos-feedback");
+  feedback.textContent = "Salvando configuração...";
+  feedback.className = "text-sm text-slate-400";
+  const prioridades = {};
+  const estimativas = {};
+  document.querySelectorAll("[data-prioridade-servidor]").forEach((input) => {
+    prioridades[input.dataset.prioridadeServidor] = Number(input.value);
+  });
+  document.querySelectorAll("[data-estimativa-servidor]").forEach((input) => {
+    estimativas[input.dataset.estimativaServidor] = Number(input.value || 0);
+  });
+  const payload = {
+    protecao_ativa: document.getElementById("recursos-protecao-ativa").checked,
+    limite_cpu_percent: Number(document.getElementById("recursos-limite-cpu").value),
+    limite_ram_percent: Number(document.getElementById("recursos-limite-ram").value),
+    limite_temperatura_c: Number(document.getElementById("recursos-limite-temp").value),
+    reserva_ram_mb: Number(document.getElementById("recursos-reserva-ram").value),
+    minutos_aviso: Number(document.getElementById("recursos-minutos-aviso").value),
+    ram_vanilla_mb: Number(document.getElementById("recursos-ram-vanilla").value),
+    ram_mods_mb: Number(document.getElementById("recursos-ram-mods").value),
+    prioridades,
+    estimativas_ram_mb: estimativas,
+  };
+  try {
+    const resposta = await fetch("/api/ubuntu/recursos/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(dados.detail || `Falha HTTP ${resposta.status}`);
+    feedback.textContent = payload.protecao_ativa
+      ? "Proteção ativada e configuração salva."
+      : "Configuração salva. A proteção automática está desativada.";
+    feedback.className = "text-sm text-emerald-300";
+  } catch (erro) {
+    feedback.textContent = `Falha ao salvar: ${erro.message}`;
+    feedback.className = "text-sm text-red-300";
+  }
+}
+
 function renderizarAbaUbuntuEnergia() {
   document.getElementById("conteudo-principal").innerHTML = `
     <div class="space-y-4">

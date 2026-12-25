@@ -231,10 +231,19 @@ function renderizarServidoresMobile(id, servidores, dados, comunidade, proprio =
   lista.className = "space-y-2";
   servidores.forEach((servidor) => {
     const card = document.createElement("article");
-    card.className = "rounded-xl border border-slate-800 bg-slate-900 p-3";
+    card.className = "rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900 to-slate-950 p-3";
     const nome = document.createElement("strong");
     nome.className = "block text-sm text-white";
     nome.textContent = servidor.nome;
+    const statusBox = document.createElement("div");
+    statusBox.className = "mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]";
+    const status = document.createElement("span");
+    status.className = "hub-status-pill hub-status-pending";
+    status.textContent = "Consultando status...";
+    const jogadores = document.createElement("span");
+    jogadores.className = "hub-player-count";
+    jogadores.textContent = "— jogadores";
+    statusBox.append(status, jogadores);
     const meta = document.createElement("span");
     meta.className = "mt-1 block text-xs text-slate-400";
     meta.textContent = `${servidor.versao_mc || ""} · ${(servidor.loader || "vanilla").toUpperCase()} · ${servidor.dono || ""}`;
@@ -242,8 +251,10 @@ function renderizarServidoresMobile(id, servidores, dados, comunidade, proprio =
     acoes.className = "mt-3 flex flex-wrap gap-2";
     const abrir = document.createElement("button");
     abrir.type = "button";
-    abrir.className = "rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white";
-    abrir.textContent = proprio ? "Gerenciar" : "Abrir servidor";
+    abrir.className = proprio
+      ? "hub-manage-button"
+      : "min-h-10 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white";
+    abrir.textContent = proprio ? "⚙ Gerenciar" : "Abrir servidor";
     abrir.onclick = () => {
       localStorage.setItem("mc_servidor_ativo_id", servidor.id);
       window.__SERVIDOR_ATIVO__ = servidor;
@@ -285,9 +296,37 @@ function renderizarServidoresMobile(id, servidores, dados, comunidade, proprio =
       visibilidade.onclick = () => alternarVisibilidadeMobile(servidor, !servidor.visivel_comunidade);
       acoes.appendChild(visibilidade);
     }
-    card.append(nome, meta, acoes);
+    card.append(nome, statusBox, meta, acoes);
     lista.appendChild(card);
+    atualizarStatusServidorHubMobile(servidor, status, jogadores);
   });
+}
+
+async function atualizarStatusServidorHubMobile(servidor, statusEl, jogadoresEl) {
+  const permissoes = new Set(servidor.permissoes_usuario || []);
+  if (!permissoes.has("visao-geral") && !permissoes.has("controlar-servidor")) {
+    statusEl.className = "hub-status-pill hub-status-restricted";
+    statusEl.textContent = "Status sem permissão";
+    return;
+  }
+  try {
+    const resp = await fetch(`/api/servidores/${encodeURIComponent(servidor.id)}/status`);
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.detail || `Falha HTTP ${resp.status}`);
+    const online = Boolean(dados.online);
+    const quantidade = Array.isArray(dados.jogadores_online)
+      ? dados.jogadores_online.length
+      : Number(dados.jogadores_online) || 0;
+    const maximo = Number(dados.jogadores_max) || 0;
+    statusEl.className = `hub-status-pill ${online ? "hub-status-online" : "hub-status-offline"}`;
+    statusEl.textContent = online ? "Online" : "Offline";
+    jogadoresEl.textContent = `${quantidade} / ${maximo} jogadores`;
+  } catch (erro) {
+    statusEl.className = "hub-status-pill hub-status-unavailable";
+    statusEl.textContent = "Status indisponível";
+    statusEl.title = erro.message;
+    jogadoresEl.textContent = "— jogadores";
+  }
 }
 
 function alternarAbasHubMobile(aba) {
@@ -368,7 +407,11 @@ function montarBarraInferiorMobile() {
     const abasUb = new Set(nav.abas_ubuntu || []);
     const itensUb = [
       { id: "ubuntu-arquivos", icone: "⇄", label: "Arquivos", ok: abasUb.has("ubuntu-arquivos") },
-      { id: "ubuntu-terminal", icone: "🐧", label: "Terminal SSH", ok: abasUb.has("ubuntu-terminal") },
+      { id: "ubuntu-metricas", icone: "📊", label: "Métricas", ok: abasUb.has("ubuntu-metricas") },
+    ].filter(i => i.ok);
+    const itensMaisUb = [
+      { id: "ubuntu-terminal", icone: "🐧", label: "Terminal Ubuntu", ok: abasUb.has("ubuntu-terminal") },
+      { id: "ubuntu-recursos", icone: "🛡️", label: "Gestão de recursos", ok: abasUb.has("ubuntu-recursos") },
       { id: "ubuntu-energia", icone: "⚡", label: "Energia", ok: abasUb.has("ubuntu-energia") },
       { id: "usuarios-sistema", icone: "👥", label: "Usuários", ok: abasUb.has("usuarios-sistema") },
     ].filter(i => i.ok);
@@ -379,6 +422,21 @@ function montarBarraInferiorMobile() {
         <span class="text-xs font-bold">${it.label}</span>
       </button>
     `).join("");
+    if (itensMaisUb.length) {
+      navEl.innerHTML += `
+        <button onclick="abrirGavetaMaisMobile()" class="flex-1 py-1.5 flex flex-col items-center gap-0.5 text-slate-400">
+          <span class="text-lg">☰</span>
+          <span class="text-xs font-bold">Mais</span>
+        </button>
+      `;
+      document.getElementById("mob-lista-gaveta-mais").innerHTML = itensMaisUb.map(it => `
+        <button onclick="fecharGavetaMaisMobile(); abrirAbaMobile('${it.id}')"
+          class="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-3 text-left">
+          <span class="text-xl">${it.icone}</span>
+          <span class="text-xs font-bold text-slate-200">${it.label}</span>
+        </button>
+      `).join("");
+    }
 
     if (itensUb[0]) abrirAbaMobile(itensUb[0].id);
     return;
@@ -504,6 +562,8 @@ function abrirAbaMobile(aba) {
     "usuarios-sistema": () => renderizarAbaUsuarios(),
     "usuarios-servidor": () => renderizarAbaUsuariosServidor(),
     "ubuntu-energia": () => renderizarAbaUbuntuEnergia(),
+    "ubuntu-metricas": () => { intervaloAtivo = renderizarAbaUbuntuMetricas(); },
+    "ubuntu-recursos": () => renderizarAbaUbuntuRecursos(),
     "ubuntu-arquivos": () => renderizarMobileUbuntuArquivos(),
     "ubuntu-terminal": () => renderizarMobileUbuntuTerminal(),
   };

@@ -13,17 +13,17 @@ const PERMISSOES_POR_SERVIDOR = [
 
 function criarEditorPermissoesServidor(username, permissoesIniciais, aoSalvar, acessoMinecraft = true) {
   const editor = document.createElement("div");
-  editor.className = "grid grid-cols-1 sm:grid-cols-2 gap-2";
+  editor.className = "grid grid-cols-1 gap-2 sm:grid-cols-2";
   editor.dataset.username = username;
   for (const permissao of PERMISSOES_POR_SERVIDOR) {
     const label = document.createElement("label");
-    label.className = `flex items-start gap-2 rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-200 ${acessoMinecraft ? "cursor-pointer" : "opacity-50"}`;
+    label.className = `flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2.5 text-xs text-slate-200 ${acessoMinecraft ? "cursor-pointer hover:border-slate-600" : "opacity-50"}`;
     const input = document.createElement("input");
     input.type = "checkbox";
     input.value = permissao.id;
     input.checked = permissoesIniciais.includes(permissao.id);
     input.disabled = !acessoMinecraft;
-    input.className = "mt-0.5 rounded text-blue-500";
+    input.className = "mt-0.5 rounded text-emerald-500";
     const texto = document.createElement("span");
     texto.textContent = permissao.nome;
     label.append(input, texto);
@@ -34,7 +34,7 @@ function criarEditorPermissoesServidor(username, permissoesIniciais, aoSalvar, a
   acoes.className = "flex flex-wrap gap-2";
   const salvar = document.createElement("button");
   salvar.type = "button";
-  salvar.className = "rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-2 text-xs font-bold text-white";
+  salvar.className = "min-h-10 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400";
   salvar.textContent = acessoMinecraft ? "Salvar permissões" : "Remover acesso";
   salvar.addEventListener("click", async () => {
     const selecionadas = acessoMinecraft
@@ -162,39 +162,77 @@ async function renderizarAbaUsuariosServidor(mensagem = "") {
       return;
     }
 
-    usuarios.forEach((usuario) => {
+    usuarios.forEach((usuario, indice) => {
       const card = document.createElement("article");
-      card.className = "acesso-servidor-card rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3";
-      const header = document.createElement("div");
-      header.className = "flex flex-wrap items-start justify-between gap-2";
-      const info = document.createElement("div");
-      const nome = document.createElement("h3");
-      nome.className = "font-bold text-white";
+      card.className = "overflow-hidden rounded-xl border border-slate-800 bg-slate-950 transition hover:border-slate-700";
+      const abrir = document.createElement("button");
+      abrir.type = "button";
+      abrir.className = "flex w-full items-center gap-3 p-4 text-left transition hover:bg-slate-900/70";
+      abrir.setAttribute("aria-expanded", "false");
+      const painelId = `painel-permissoes-acesso-${indice}`;
+      abrir.setAttribute("aria-controls", painelId);
+
+      const avatar = document.createElement("span");
+      avatar.className = "grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-sm font-bold uppercase text-emerald-300";
+      avatar.textContent = (usuario.username || "?").trim().charAt(0) || "?";
+      const info = document.createElement("span");
+      info.className = "min-w-0 flex-1";
+      const nome = document.createElement("span");
+      nome.className = "block truncate text-sm font-bold text-white";
       nome.textContent = usuario.username;
-      info.appendChild(nome);
-      const descricao = document.createElement("p");
-      descricao.className = `mt-1 text-xs ${usuario.acesso_minecraft ? "text-slate-400" : "text-amber-300"}`;
-      descricao.textContent = usuario.acesso_minecraft
-        ? "Permissões concedidas neste servidor"
-        : "O acesso global ao painel Minecraft foi removido; este acesso não pode ser usado.";
-      info.appendChild(descricao);
-      header.appendChild(info);
-      const { editor, acoes } = criarEditorPermissoesServidor(
-        usuario.username,
-        usuario.permissoes,
-        (permissoes) => salvarAcessoServidor(usuario.username, permissoes),
-        usuario.acesso_minecraft,
-      );
-      if (usuario.acesso_minecraft) {
-        const remover = document.createElement("button");
-        remover.type = "button";
-        remover.className = "rounded-lg bg-rose-700/80 hover:bg-rose-600 px-3 py-2 text-xs font-bold text-white";
-        remover.textContent = "Remover acesso";
-        remover.addEventListener("click", () => salvarAcessoServidor(usuario.username, []));
-        acoes.appendChild(remover);
-      }
-      header.appendChild(acoes);
-      card.append(header, editor);
+      const resumo = document.createElement("span");
+      resumo.className = `mt-1 block truncate text-xs ${usuario.acesso_minecraft ? "text-slate-400" : "text-amber-300"}`;
+      resumo.textContent = usuario.acesso_minecraft
+        ? `${(usuario.permissoes || []).length} permissões atribuídas`
+        : "Acesso global ao painel Minecraft removido";
+      info.append(nome, resumo);
+
+      const contagem = document.createElement("span");
+      contagem.className = "hidden rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-300 sm:inline-flex";
+      contagem.textContent = usuario.acesso_minecraft
+        ? `${(usuario.permissoes || []).length} / ${PERMISSOES_POR_SERVIDOR.length}`
+        : "Inativo";
+      const chevron = document.createElement("span");
+      chevron.className = "text-slate-500 transition-transform";
+      chevron.textContent = "⌄";
+      abrir.append(avatar, info, contagem, chevron);
+
+      const painel = document.createElement("div");
+      painel.id = painelId;
+      painel.className = "hidden border-t border-slate-800 bg-slate-900/40 p-4 sm:p-5";
+      let editorMontado = false;
+      abrir.addEventListener("click", () => {
+        const expandido = abrir.getAttribute("aria-expanded") !== "true";
+        abrir.setAttribute("aria-expanded", String(expandido));
+        painel.classList.toggle("hidden", !expandido);
+        chevron.classList.toggle("rotate-180", expandido);
+        if (!expandido || editorMontado) return;
+
+        const explicacao = document.createElement("p");
+        explicacao.className = `mb-3 text-xs leading-5 ${usuario.acesso_minecraft ? "text-slate-400" : "text-amber-300"}`;
+        explicacao.textContent = usuario.acesso_minecraft
+          ? "Permissões marcadas já estão atribuídas. Altere as opções e salve para atualizar o acesso."
+          : "Este usuário perdeu o acesso global ao painel Minecraft. As permissões estão desativadas; remova o acesso antigo se não for mais necessário.";
+        const { editor, acoes } = criarEditorPermissoesServidor(
+          usuario.username,
+          usuario.permissoes || [],
+          (permissoes) => salvarAcessoServidor(usuario.username, permissoes),
+          usuario.acesso_minecraft,
+        );
+        if (usuario.acesso_minecraft) {
+          const remover = document.createElement("button");
+          remover.type = "button";
+          remover.className = "min-h-10 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20";
+          remover.textContent = "Remover acesso";
+          remover.addEventListener("click", () => salvarAcessoServidor(usuario.username, []));
+          acoes.appendChild(remover);
+        }
+        acoes.classList.add("mt-4");
+        painel.append(explicacao, editor, acoes);
+        editorMontado = true;
+      });
+
+      card.append(abrir, painel);
       lista.appendChild(card);
     });
   }

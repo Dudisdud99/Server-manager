@@ -257,6 +257,7 @@ def _resumir_servidor(
         "modpack",
     )
     resumo = {campo: servidor[campo] for campo in campos_publicos if campo in servidor}
+    resumo["rollback_disponivel"] = bool(servidor.get("rollback_instancia"))
     if usuario is not None:
         username = str(usuario.get("username", usuario.get("usuario", ""))).strip()
         resumo["permissoes_usuario"] = permissoes_servidor_para_usuario(servidor, usuario)

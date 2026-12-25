@@ -1,7 +1,20 @@
 let _historicoCpuPontos = [];
+let _servidoresMetricasMinecraft = [];
+let _idServidorMetricasMinecraft = "";
+let _ultimaConsultaServidoresMinecraft = 0;
+let _atualizandoServidoresMinecraft = false;
+
+function formatarMemoriaMinecraft(valor) {
+  const memoriaMb = Number(valor || 0);
+  if (memoriaMb >= 1024) return `${(memoriaMb / 1024).toFixed(1)} GiB`;
+  return `${Math.round(memoriaMb)} MiB`;
+}
 
 function renderizarAbaUbuntuMetricas() {
   _historicoCpuPontos = [];
+  _servidoresMetricasMinecraft = [];
+  _idServidorMetricasMinecraft = "";
+  _ultimaConsultaServidoresMinecraft = 0;
   const container = document.getElementById("conteudo-principal");
   container.innerHTML = `
     <div class="space-y-5">
@@ -21,6 +34,74 @@ function renderizarAbaUbuntuMetricas() {
             🔄 Atualizar Agora
           </button>
         </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,.7fr)]">
+        <section class="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-white">🎮 Uso por servidor Minecraft</h3>
+              <p class="mt-1 text-xs text-slate-400">Consumo atual do Crafty e estimativa de memória para planejamento.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="met-mc-servidor" aria-label="Selecionar servidor Minecraft"
+                class="min-h-10 min-w-48 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">
+                <option>Carregando servidores...</option>
+              </select>
+              <button id="met-mc-parar" type="button" disabled
+                class="min-h-10 rounded-lg bg-rose-700 px-3.5 py-2 text-sm font-bold text-white transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-40">
+                Parar servidor
+              </button>
+            </div>
+          </div>
+          <div id="met-mc-feedback" role="status" class="min-h-5 text-xs text-slate-400"></div>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">Estado</div>
+              <div id="met-mc-estado" class="mt-1 text-sm font-bold text-slate-300">--</div>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">CPU do servidor</div>
+              <div id="met-mc-cpu" class="mt-1 text-sm font-bold text-white">--</div>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">RAM atual</div>
+              <div id="met-mc-ram-atual" class="mt-1 text-sm font-bold text-white">--</div>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">RAM estimada</div>
+              <div id="met-mc-ram-estimada" class="mt-1 text-sm font-bold text-emerald-300">--</div>
+              <div id="met-mc-estimativa-fonte" class="mt-1 text-[10px] text-slate-500"></div>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">Jogadores</div>
+              <div id="met-mc-jogadores" class="mt-1 text-sm font-bold text-white">--</div>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">Mods detectados</div>
+              <div id="met-mc-mods" class="mt-1 text-sm font-bold text-white">--</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div>
+            <h3 class="text-sm font-bold text-white">🧮 Capacidade estimada</h3>
+            <p class="mt-1 text-xs leading-5 text-slate-400">Novos servidores que caberiam com os recursos livres, mantendo a reserva de RAM e o limite de CPU configurados.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">Adicionais vanilla</div>
+              <div id="met-capacidade-vanilla" class="mt-1 text-xl font-bold text-emerald-300">--</div>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+              <div class="text-[11px] text-slate-500">Adicionais com mods</div>
+              <div id="met-capacidade-mods" class="mt-1 text-xl font-bold text-emerald-300">--</div>
+            </div>
+          </div>
+          <p id="met-capacidade-detalhe" class="text-xs leading-5 text-slate-400">Aguardando leitura do Crafty...</p>
+          <p id="met-capacidade-protecao" class="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-xs text-slate-400">Proteção automática: --</p>
+        </section>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -111,8 +192,131 @@ function renderizarAbaUbuntuMetricas() {
     </div>
   `;
 
+  document.getElementById("met-mc-servidor").addEventListener("change", (event) => {
+    _idServidorMetricasMinecraft = event.target.value;
+    renderizarDetalheServidorMinecraft();
+  });
+  document.getElementById("met-mc-parar").addEventListener("click", pararServidorMinecraftMetricas);
   atualizarMetricasUbuntuAgora();
-  return setInterval(atualizarMetricasUbuntuAgora, 3000);
+  atualizarMetricasServidoresMinecraft();
+  return setInterval(() => {
+    atualizarMetricasUbuntuAgora();
+    if (Date.now() - _ultimaConsultaServidoresMinecraft >= 10000) {
+      atualizarMetricasServidoresMinecraft();
+    }
+  }, 3000);
+}
+
+async function atualizarMetricasServidoresMinecraft() {
+  const select = document.getElementById("met-mc-servidor");
+  if (!select || _atualizandoServidoresMinecraft) return;
+  _atualizandoServidoresMinecraft = true;
+  _ultimaConsultaServidoresMinecraft = Date.now();
+  const feedback = document.getElementById("met-mc-feedback");
+  try {
+    const resposta = await fetch("/api/ubuntu/metricas/servidores");
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(dados.detail || `Falha HTTP ${resposta.status}`);
+    if (!document.getElementById("met-mc-servidor")) return;
+    _servidoresMetricasMinecraft = dados.servidores || [];
+    if (!_servidoresMetricasMinecraft.some((servidor) => servidor.id === _idServidorMetricasMinecraft)) {
+      _idServidorMetricasMinecraft = _servidoresMetricasMinecraft.find((servidor) => servidor.online)?.id
+        || _servidoresMetricasMinecraft[0]?.id
+        || "";
+    }
+
+    select.replaceChildren();
+    if (!_servidoresMetricasMinecraft.length) {
+      select.add(new Option("Nenhum servidor Crafty encontrado", ""));
+    } else {
+      _servidoresMetricasMinecraft.forEach((servidor) => {
+        const estado = servidor.online ? "Online" : "Parado";
+        select.add(new Option(`${servidor.nome} · ${estado}`, servidor.id));
+      });
+      select.value = _idServidorMetricasMinecraft;
+    }
+    const capacidade = dados.capacidade || {};
+    document.getElementById("met-capacidade-vanilla").textContent = capacidade.novos_vanilla_estimados ?? 0;
+    document.getElementById("met-capacidade-mods").textContent = capacidade.novos_com_mods_estimados ?? 0;
+    document.getElementById("met-capacidade-detalhe").textContent =
+      `${capacidade.servidores_online || 0} servidor(es) online · Minecraft usa ${formatarMemoriaMinecraft(capacidade.memoria_atual_mc_mb)} agora (estimado ${formatarMemoriaMinecraft(capacidade.memoria_estimada_mc_mb)}) · ${formatarMemoriaMinecraft(capacidade.ram_disponivel_mb)} livres · CPU ${capacidade.cpu_atual_percent ?? "--"}% · temperatura máxima ${capacidade.temperatura_max_c == null ? "indisponível" : `${capacidade.temperatura_max_c}°C`}. As capacidades são aproximações.`;
+    const protecao = document.getElementById("met-capacidade-protecao");
+    protecao.textContent = `Proteção automática: ${dados.protecao_ativa ? "ativa" : "desativada"}`;
+    protecao.className = dados.protecao_ativa
+      ? "rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5 text-xs text-emerald-200"
+      : "rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-xs text-slate-400";
+    feedback.textContent = "";
+    feedback.className = "min-h-5 text-xs text-slate-400";
+    renderizarDetalheServidorMinecraft();
+  } catch (erro) {
+    feedback.textContent = `Não foi possível consultar os servidores Minecraft: ${erro.message}`;
+    feedback.className = "min-h-5 text-xs text-red-300";
+  } finally {
+    _atualizandoServidoresMinecraft = false;
+  }
+}
+
+function renderizarDetalheServidorMinecraft() {
+  const servidor = _servidoresMetricasMinecraft.find(
+    (item) => item.id === _idServidorMetricasMinecraft,
+  );
+  const botaoParar = document.getElementById("met-mc-parar");
+  if (!servidor) {
+    document.getElementById("met-mc-estado").textContent = "Indisponível";
+    document.getElementById("met-mc-cpu").textContent = "--";
+    document.getElementById("met-mc-ram-atual").textContent = "--";
+    document.getElementById("met-mc-ram-estimada").textContent = "--";
+    document.getElementById("met-mc-estimativa-fonte").textContent = "";
+    document.getElementById("met-mc-jogadores").textContent = "--";
+    document.getElementById("met-mc-mods").textContent = "--";
+    botaoParar.disabled = true;
+    return;
+  }
+  document.getElementById("met-mc-estado").textContent = servidor.online ? "Online" : "Parado";
+  document.getElementById("met-mc-estado").className = `mt-1 text-sm font-bold ${servidor.online ? "text-emerald-300" : "text-slate-400"}`;
+  document.getElementById("met-mc-cpu").textContent = `${servidor.cpu_percent}%`;
+  document.getElementById("met-mc-ram-atual").textContent = servidor.online
+    ? formatarMemoriaMinecraft(servidor.memoria_atual_mb)
+    : "Parado";
+  document.getElementById("met-mc-ram-estimada").textContent = formatarMemoriaMinecraft(servidor.memoria_estimada_mb);
+  document.getElementById("met-mc-estimativa-fonte").textContent = servidor.origem_estimativa;
+  document.getElementById("met-mc-jogadores").textContent =
+    `${servidor.jogadores_online} / ${servidor.jogadores_max}`;
+  document.getElementById("met-mc-mods").textContent = servidor.modded
+    ? `${servidor.mods_instalados} mod(s)`
+    : "Vanilla / sem mods";
+  botaoParar.disabled = !servidor.online;
+}
+
+async function pararServidorMinecraftMetricas() {
+  const servidor = _servidoresMetricasMinecraft.find(
+    (item) => item.id === _idServidorMetricasMinecraft,
+  );
+  if (!servidor?.online) return;
+  if (!confirm(`Parar "${servidor.nome}"? Os jogadores serão avisados, o mundo será salvo e o servidor será desligado.`)) return;
+  const botao = document.getElementById("met-mc-parar");
+  const feedback = document.getElementById("met-mc-feedback");
+  botao.disabled = true;
+  feedback.textContent = "Avisando jogadores e encerrando o servidor com segurança...";
+  try {
+    const resposta = await fetch(
+      `/api/ubuntu/metricas/servidores/${encodeURIComponent(servidor.id)}/parar`,
+      { method: "POST" },
+    );
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(dados.detail || `Falha HTTP ${resposta.status}`);
+    feedback.textContent = `${dados.servidor || servidor.nome} foi parado com segurança.`;
+    await atualizarMetricasServidoresMinecraft();
+  } catch (erro) {
+    feedback.textContent = `Não foi possível parar o servidor: ${erro.message}`;
+    feedback.className = "min-h-5 text-xs text-red-300";
+  } finally {
+    const botaoAtual = document.getElementById("met-mc-parar");
+    if (botaoAtual) {
+      botaoAtual.disabled = false;
+      renderizarDetalheServidorMinecraft();
+    }
+  }
 }
 
 async function atualizarMetricasUbuntuAgora() {

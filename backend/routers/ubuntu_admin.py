@@ -2,7 +2,7 @@ import asyncio
 import subprocess
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from config import CRAFTY_SERVER_ID, PASTA_SERVIDOR_MC
 from services.auth_service import exigir_sessao, verificar_token_ws
 from services.crafty_client import CraftyClient
@@ -18,6 +18,7 @@ from services.ubuntu_service import (
     salvar_upload_ubuntu,
 )
 from services import servidores_service
+from services import gestor_recursos_service
 from services.servidor_context import definir_servidor_atual, restaurar_servidor_atual
 
 router = APIRouter(prefix="/api/ubuntu", tags=["Administração Ubuntu"])
@@ -127,6 +128,19 @@ class SalvarArquivoUbuntuPayload(BaseModel):
     conteudo: str
 
 
+class ConfiguracaoRecursosPayload(BaseModel):
+    protecao_ativa: bool
+    limite_cpu_percent: float = Field(ge=10, le=100)
+    limite_ram_percent: float = Field(ge=10, le=100)
+    limite_temperatura_c: float = Field(ge=40, le=110)
+    reserva_ram_mb: int = Field(ge=256, le=65536)
+    minutos_aviso: int = Field(ge=1, le=30)
+    ram_vanilla_mb: int = Field(ge=512, le=65536)
+    ram_mods_mb: int = Field(ge=512, le=65536)
+    prioridades: dict[str, int] = Field(default_factory=dict)
+    estimativas_ram_mb: dict[str, int] = Field(default_factory=dict)
+
+
 @router.get("/arquivos/listar")
 async def get_listar_ubuntu(caminho: str = "", _user=Depends(exigir_acesso_ubuntu)):
     dados = listar_diretorio_ubuntu(caminho)
@@ -198,6 +212,51 @@ async def post_renomear_ubuntu(body: RenomearUbuntuPayload, _user=Depends(exigir
 async def post_excluir_ubuntu(body: ExcluirUbuntuPayload, _user=Depends(exigir_acesso_ubuntu)):
     excluir_item_ubuntu(body.caminho)
     return {"ok": True}
+
+
+@router.get("/recursos/config")
+async def obter_config_recursos(_user=Depends(exigir_acesso_ubuntu)):
+    try:
+        return await gestor_recursos_service.obter_config_com_servidores()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Não foi possível carregar servidores e políticas: {exc}")
+
+
+@router.put("/recursos/config")
+async def salvar_config_recursos(
+    body: ConfiguracaoRecursosPayload,
+    _user=Depends(exigir_acesso_ubuntu),
+):
+    try:
+        config = gestor_recursos_service.atualizar_config(body.model_dump())
+        return {"ok": True, "config": config}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/metricas/servidores")
+async def metricas_servidores_minecraft(_user=Depends(exigir_acesso_ubuntu)):
+    try:
+        return await gestor_recursos_service.obter_metricas_servidores()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Não foi possível consultar os servidores Minecraft: {exc}")
+
+
+@router.post("/metricas/servidores/{server_id}/parar")
+async def parar_servidor_minecraft(
+    server_id: str,
+    _user=Depends(exigir_acesso_ubuntu),
+):
+    try:
+        return await gestor_recursos_service.parar_servidor(server_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Não foi possível parar o servidor: {exc}")
 
 
 @router.post("/energia")

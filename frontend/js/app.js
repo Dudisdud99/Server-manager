@@ -310,6 +310,7 @@ function abrirAba(aba) {
     "ubuntu-arquivos": () => renderizarAbaUbuntuArquivos(),
     "ubuntu-terminal": () => renderizarAbaUbuntuTerminal(false),
     "ubuntu-metricas": () => { intervaloAtivo = renderizarAbaUbuntuMetricas(); },
+    "ubuntu-recursos": () => renderizarAbaUbuntuRecursos(),
     "ubuntu-codigo": () => renderizarAbaExportarCodigo(),
   };
 

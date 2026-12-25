@@ -14,9 +14,42 @@ async function renderizarAbaMapaDiorama() {
     container.innerHTML = `<div class="text-sm text-amber-300">Selecione um servidor Minecraft para configurar o mapa.</div>`;
     return;
   }
-  const urlMapa = `/mapa-diorama/servidor/${encodeURIComponent(servidorId)}/`;
   container.style.maxWidth = "100%";
   container.style.padding = window.innerWidth < 768 ? "8px" : "12px 16px";
+
+  try {
+    const respMods = await fetch(`/api/servidores/${encodeURIComponent(servidorId)}/modpacks/diorama`);
+    const dadosMods = await respMods.json().catch(() => ({}));
+    if (!respMods.ok) throw new Error(dadosMods.detail || `Falha HTTP ${respMods.status}`);
+    if (!dadosMods.instalado) {
+      container.innerHTML = `
+        <section class="mx-auto max-w-3xl rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8">
+          <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-800 text-2xl">🗺️</div>
+          <p class="mb-2 text-xs font-bold uppercase tracking-wider text-emerald-300">Mapa do servidor</p>
+          <h2 class="text-2xl font-bold text-white">O mod Diorama não está instalado</h2>
+          <p class="mt-3 text-sm leading-6 text-slate-300">Este mapa depende do mod Diorama no servidor selecionado. Você pode encontrá-lo na pesquisa de mods; depois de instalar e reiniciar o servidor, o mapa aparecerá aqui.</p>
+          <div class="mt-5 flex flex-wrap gap-2">
+            <button type="button" onclick="window.abrirPesquisaModrinth?.('Diorama', 'mod')"
+              class="rounded-lg bg-green-600 px-4 py-2.5 text-sm font-bold text-white">Pesquisar Diorama</button>
+            <span class="self-center text-xs text-slate-500">Sem permissão para instalar? Peça ao administrador do servidor.</span>
+          </div>
+        </section>`;
+      return;
+    }
+
+    await renderizarMapaDioramaConfigurado(container, servidorId);
+  } catch (erro) {
+    container.innerHTML = `
+      <section class="rounded-xl border border-red-800/60 bg-red-950/20 p-5">
+        <h2 class="font-bold text-red-200">Não foi possível verificar o mapa</h2>
+        <p id="erro-verificar-diorama" class="mt-1 text-sm text-red-200"></p>
+      </section>`;
+    document.getElementById("erro-verificar-diorama").textContent = erro.message;
+  }
+}
+
+async function renderizarMapaDioramaConfigurado(container, servidorId) {
+  const urlMapa = `/mapa-diorama/servidor/${encodeURIComponent(servidorId)}/`;
 
   container.innerHTML = `
     <div id="wrapper-mapa-diorama" style="display: flex; flex-direction: column; width: 100%; height: 75vh; gap: 8px;">
@@ -54,13 +87,12 @@ async function renderizarAbaMapaDiorama() {
   window.addEventListener("resize", _ajustarDimensoesMapaDiorama);
 
   const resp = await fetch("/api/extras/mapa/config");
-  if (resp.ok) {
-    const dados = await resp.json();
-    const inp = document.getElementById("input-url-diorama");
-    if (inp) inp.value = dados.url_diorama || "";
-    const iframe = document.getElementById("iframe-mapa-diorama");
-    if (iframe) iframe.src = urlMapa;
-  }
+  const dados = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(dados.detail || `Falha HTTP ${resp.status}`);
+  const inp = document.getElementById("input-url-diorama");
+  if (inp) inp.value = dados.url_diorama || "";
+  const iframe = document.getElementById("iframe-mapa-diorama");
+  if (iframe) iframe.src = urlMapa;
 }
 
 async function salvarERecarregarMapaDiorama() {

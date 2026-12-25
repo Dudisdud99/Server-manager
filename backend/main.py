@@ -28,10 +28,12 @@ from services.auth_service import (
     verificar_permissao_rota,
 )
 from services.metricas_service import ler_hardware_resumo
+from services import gestor_recursos_service
 from services.servidor_context import definir_servidor_atual, restaurar_servidor_atual
 from services import servidores_service
 
 app = FastAPI(title="Central do Servidor")
+_tarefa_protecao_recursos: asyncio.Task | None = None
 app.middleware("http")(middleware_auditoria_http)
 
 app.add_middleware(
@@ -45,7 +47,21 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def iniciar_servicos_segundo_plano():
+    global _tarefa_protecao_recursos
     asyncio.create_task(extras.loop_agendador_tarefas())
+    _tarefa_protecao_recursos = asyncio.create_task(
+        gestor_recursos_service.loop_protecao_recursos()
+    )
+
+
+@app.on_event("shutdown")
+async def encerrar_protecao_recursos():
+    if _tarefa_protecao_recursos:
+        _tarefa_protecao_recursos.cancel()
+        try:
+            await _tarefa_protecao_recursos
+        except asyncio.CancelledError:
+            pass
 
 
 @app.middleware("http")
