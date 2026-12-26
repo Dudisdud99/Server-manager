@@ -14,6 +14,66 @@ from services.servidor_context import definir_servidor_atual, restaurar_servidor
 
 
 class CraftyClientTests(unittest.TestCase):
+    def test_prontidao_minecraft_aguarda_resposta_de_status_valida(self):
+        async def varint(reader):
+            valor = 0
+            for deslocamento in range(0, 35, 7):
+                byte = (await reader.readexactly(1))[0]
+                valor |= (byte & 0x7F) << deslocamento
+                if byte & 0x80 == 0:
+                    return valor
+            raise ValueError("VarInt inválido")
+
+        def codificar_varint(valor):
+            resultado = bytearray()
+            while valor & 0xFFFFFF80:
+                resultado.append((valor & 0x7F) | 0x80)
+                valor >>= 7
+            resultado.append(valor & 0x7F)
+            return bytes(resultado)
+
+        async def verificar():
+            async def responder_status(reader, writer):
+                tamanho_handshake = await varint(reader)
+                await reader.readexactly(tamanho_handshake)
+                tamanho_requisicao = await varint(reader)
+                await reader.readexactly(tamanho_requisicao)
+                dados = json.dumps({"version": {"name": "Minecraft"}}).encode()
+                pacote = b"\x00" + codificar_varint(len(dados)) + dados
+                writer.write(codificar_varint(len(pacote)) + pacote)
+                await writer.drain()
+                writer.close()
+                await writer.wait_closed()
+
+            servidor_tcp = await asyncio.start_server(responder_status, "127.0.0.1", 0)
+            async with servidor_tcp:
+                porta = servidor_tcp.sockets[0].getsockname()[1]
+                contexto = definir_servidor_atual({"porta": porta})
+                try:
+                    return await CraftyClient().servidor_pronto_para_conexoes()
+                finally:
+                    restaurar_servidor_atual(contexto)
+
+        self.assertTrue(asyncio.run(verificar()))
+
+    def test_prontidao_minecraft_e_falsa_sem_resposta_na_porta(self):
+        async def verificar():
+            servidor_tcp = await asyncio.start_server(
+                lambda reader, writer: None,
+                "127.0.0.1",
+                0,
+            )
+            porta = servidor_tcp.sockets[0].getsockname()[1]
+            servidor_tcp.close()
+            await servidor_tcp.wait_closed()
+            contexto = definir_servidor_atual({"porta": porta})
+            try:
+                return await CraftyClient().servidor_pronto_para_conexoes()
+            finally:
+                restaurar_servidor_atual(contexto)
+
+        self.assertFalse(asyncio.run(verificar()))
+
     def test_token_ausente_gera_erro_de_configuracao_acionavel(self):
         with patch("services.crafty_client.CRAFTY_TOKEN", "  "):
             with self.assertRaisesRegex(RuntimeError, r"CRAFTY_TOKEN não configurado"):

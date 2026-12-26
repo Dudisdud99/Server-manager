@@ -1,8 +1,43 @@
+import asyncio
+import json
+import struct
 from urllib.parse import quote
 
 import httpx
 from config import CRAFTY_URL, CRAFTY_TOKEN, CRAFTY_SERVER_ID
 from services.servidor_context import obter_servidor_atual
+
+
+def _codificar_varint(valor: int) -> bytes:
+    resultado = bytearray()
+    while valor & 0xFFFFFF80:
+        resultado.append((valor & 0x7F) | 0x80)
+        valor >>= 7
+    resultado.append(valor & 0x7F)
+    return bytes(resultado)
+
+
+async def _ler_varint(reader: asyncio.StreamReader) -> int:
+    valor = 0
+    for deslocamento in range(0, 35, 7):
+        byte = (await reader.readexactly(1))[0]
+        valor |= (byte & 0x7F) << deslocamento
+        if byte & 0x80 == 0:
+            return valor
+    raise ValueError("VarInt Minecraft inválido.")
+
+
+def _decodificar_varint(dados: bytes, offset: int = 0) -> tuple[int, int]:
+    valor = 0
+    for deslocamento in range(0, 35, 7):
+        if offset >= len(dados):
+            raise ValueError("Pacote de status Minecraft incompleto.")
+        byte = dados[offset]
+        offset += 1
+        valor |= (byte & 0x7F) << deslocamento
+        if byte & 0x80 == 0:
+            return valor, offset
+    raise ValueError("VarInt Minecraft inválido.")
 
 
 class CraftyClient:
@@ -149,6 +184,65 @@ class CraftyClient:
             "lista_jogadores": dados.get("players", []),
             "versao": dados.get("version", "Desconhecida"),
         }
+
+    async def servidor_pronto_para_conexoes(self) -> bool:
+        servidor = obter_servidor_atual() or {}
+        try:
+            porta = int(servidor.get("porta"))
+        except (TypeError, ValueError):
+            return False
+        if not 1 <= porta <= 65535:
+            return False
+
+        writer = None
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection("127.0.0.1", porta),
+                timeout=1.0,
+            )
+            host = b"localhost"
+            handshake = (
+                _codificar_varint(0)
+                + _codificar_varint(47)
+                + _codificar_varint(len(host))
+                + host
+                + struct.pack(">H", porta)
+                + _codificar_varint(1)
+            )
+            writer.write(_codificar_varint(len(handshake)) + handshake + b"\x01\x00")
+            await writer.drain()
+
+            tamanho = await asyncio.wait_for(_ler_varint(reader), timeout=1.0)
+            if not 1 <= tamanho <= 1_048_576:
+                return False
+            resposta = await asyncio.wait_for(
+                reader.readexactly(tamanho),
+                timeout=1.0,
+            )
+            id_pacote, offset = _decodificar_varint(resposta)
+            if id_pacote != 0:
+                return False
+            tamanho_status, offset = _decodificar_varint(resposta, offset)
+            fim_status = offset + tamanho_status
+            if tamanho_status <= 0 or fim_status > len(resposta):
+                return False
+            status = json.loads(resposta[offset:fim_status].decode("utf-8"))
+            return isinstance(status, dict) and isinstance(status.get("version"), dict)
+        except (
+            OSError,
+            asyncio.TimeoutError,
+            asyncio.IncompleteReadError,
+            ValueError,
+            UnicodeDecodeError,
+        ):
+            return False
+        finally:
+            if writer:
+                writer.close()
+                try:
+                    await asyncio.wait_for(writer.wait_closed(), timeout=0.2)
+                except (OSError, asyncio.TimeoutError):
+                    pass
 
     async def listar_servidores(self) -> list[dict]:
         resultado = await self._request(

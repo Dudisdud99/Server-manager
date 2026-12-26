@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 import shutil
+import subprocess
 import tarfile
 from datetime import datetime
 import urllib.parse
@@ -30,10 +31,31 @@ def _obter_servidor_autorizado(server_id: str, usuario: Dict[str, Any]) -> Dict[
     return alvo
 
 
+def _executar_sudo(comando: List[str], mensagem: str, entrada: Optional[bytes] = None) -> None:
+    try:
+        resultado = subprocess.run(
+            comando,
+            input=entrada,
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise PermissionError(f"{mensagem}: comando sudo não encontrado.") from exc
+    if resultado.returncode != 0:
+        detalhe = resultado.stderr.decode("utf-8", errors="replace").strip()
+        raise PermissionError(f"{mensagem}: {detalhe or 'sudo não autorizado'}")
+
+
 def _pasta_mods_servidor(servidor: Dict[str, Any]) -> Path:
     pasta_base = Path(servidor.get("pasta") or (servidores_service.PASTA_SERVIDORES_MC / servidor["id"]))
     pasta_mods = pasta_base / "mods"
-    pasta_mods.mkdir(parents=True, exist_ok=True)
+    try:
+        pasta_mods.mkdir(parents=True, exist_ok=True)
+    except PermissionError:
+        _executar_sudo(
+            ["sudo", "-n", "mkdir", "-p", str(pasta_mods)],
+            f"Sem permissão para criar a pasta de mods {pasta_mods}",
+        )
     return pasta_mods
 
 
@@ -95,33 +117,49 @@ def _copiar_dados_instancia(origem: Path, destino: Path) -> None:
     shutil.copytree(origem, destino, dirs_exist_ok=True, ignore=ignorar)
 
 
+def _gravar_arquivo_mod(destino: Path, conteudo: bytes) -> None:
+    temporario = destino.parent / f".{destino.name}.download"
+    try:
+        temporario.write_bytes(conteudo)
+        temporario.replace(destino)
+    except PermissionError:
+        _executar_sudo(
+            ["sudo", "-n", "tee", str(destino)],
+            f"Sem permissão para gravar {destino.name}",
+            conteudo,
+        )
+    finally:
+        try:
+            temporario.unlink(missing_ok=True)
+        except PermissionError:
+            pass
+
+
+def _remover_arquivo_mod(caminho: Path) -> None:
+    try:
+        caminho.unlink(missing_ok=True)
+    except PermissionError:
+        _executar_sudo(
+            ["sudo", "-n", "rm", "-f", str(caminho)],
+            f"Sem permissão para remover {caminho.name}",
+        )
+
+
 def _gravar_mods(pasta_mods: Path, mods: Dict[str, bytes], limpar: bool) -> List[str]:
     pasta_mods.mkdir(parents=True, exist_ok=True)
     if limpar:
         for padrao in ("*.jar", "*.jar.disabled"):
             for arquivo in pasta_mods.glob(padrao):
-                arquivo.unlink()
+                _remover_arquivo_mod(arquivo)
 
     instalados = []
     for nome_jar, conteudo in mods.items():
         nome_seguro = Path(nome_jar).name
         if nome_seguro != nome_jar or not nome_seguro.lower().endswith(".jar"):
             raise ValueError("O pacote contém um nome de mod inválido.")
-        destino = pasta_mods / nome_seguro
-        temporario = pasta_mods / f".{nome_seguro}.download"
-        try:
-            temporario.write_bytes(conteudo)
-            temporario.replace(destino)
-        finally:
-            temporario.unlink(missing_ok=True)
+        _gravar_arquivo_mod(pasta_mods / nome_seguro, conteudo)
         instalados.append(nome_seguro)
     return instalados
-
-
-def _http_json(url: str) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
 
 def _http_bytes(url: str) -> bytes:
@@ -130,48 +168,10 @@ def _http_bytes(url: str) -> bytes:
         return resp.read()
 
 
-def buscar_modrinth(
-    query: str,
-    versao_mc: Optional[str] = None,
-    loader: Optional[str] = None,
-    limite: int = 12,
-    tipo: str = "modpack",
-) -> List[Dict[str, Any]]:
-    if tipo not in {"mod", "modpack"}:
-        raise ValueError("Tipo de projeto Modrinth inválido.")
-
-    facets: List[List[str]] = [[f"project_type:{tipo}"]]
-    if versao_mc and versao_mc.strip():
-        facets.append([f"versions:{versao_mc.strip()}"])
-    if loader and loader.strip():
-        categoria_loader = loader.strip().lower()
-        if categoria_loader == "vanilla":
-            categoria_loader = "minecraft"
-        facets.append([f"categories:{categoria_loader}"])
-
-    params = {
-        "query": query.strip(),
-        "limit": max(1, min(int(limite or 12), 25)),
-        "facets": json.dumps(facets),
-    }
-    url = f"{MODRINTH_API}/search?{urllib.parse.urlencode(params)}"
-    dados = _http_json(url)
-    hits = dados.get("hits", []) if isinstance(dados, dict) else []
-
-    resultados: List[Dict[str, Any]] = []
-    for h in hits:
-        resultados.append({
-            "project_id": h.get("project_id") or h.get("slug"),
-            "slug": h.get("slug"),
-            "titulo": h.get("title"),
-            "descricao": h.get("description"),
-            "autor": h.get("author"),
-            "downloads": h.get("downloads", 0),
-            "versoes": h.get("versions", []),
-            "icone": h.get("icon_url"),
-            "categorias": h.get("display_categories") or h.get("categories") or [],
-        })
-    return resultados
+def _http_json(url: str) -> Any:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def _obter_projeto_e_versao(
@@ -290,12 +290,7 @@ def instalar_mod_modrinth(
         raise FileExistsError(f"O arquivo {nome_jar} já existe neste servidor.")
 
     conteudo = _http_bytes(arquivo["url"])
-    temporario = pasta_mods / f".{nome_jar}.download"
-    try:
-        temporario.write_bytes(conteudo)
-        temporario.replace(destino)
-    finally:
-        temporario.unlink(missing_ok=True)
+    _gravar_arquivo_mod(destino, conteudo)
     return {
         "ok": True,
         "arquivo": nome_jar,
@@ -503,6 +498,55 @@ async def instalar_modpack_modrinth(
     }
 
 
+async def criar_servidor_com_modpack(
+    usuario: Dict[str, Any],
+    nome: str,
+    projeto_id_ou_slug: str,
+    versao_mc: str,
+    loader: str,
+    versao_id: Optional[str],
+    aceitar_eula: bool,
+    visivel_comunidade: bool,
+) -> Dict[str, Any]:
+    projeto, versao, versao_final, loader_final = _obter_projeto_e_versao(
+        projeto_id_ou_slug, versao_mc, loader, "modpack", versao_id=versao_id
+    )
+    servidor = await servidores_service.criar_servidor(usuario, {
+        "nome": nome,
+        "versao_mc": versao_final,
+        "loader": loader_final,
+        "aceitar_eula": aceitar_eula,
+        "visivel_comunidade": visivel_comunidade,
+    })
+    try:
+        instalacao = await instalar_modpack_modrinth(
+            usuario=usuario,
+            server_id=str(servidor["id"]),
+            projeto_id_ou_slug=str(projeto.get("slug") or projeto["id"]),
+            versao_mc=versao_final,
+            loader=loader_final,
+            limpar_mods_antigos=True,
+            versao_id=str(versao["id"]),
+            criar_backup=False,
+        )
+    except Exception as exc:
+        try:
+            await servidores_service.excluir_servidor(usuario, str(servidor["id"]))
+        except Exception as erro_limpeza:
+            raise RuntimeError(
+                f"Falha ao instalar o modpack {projeto.get('title') or projeto.get('slug')}: "
+                f"{exc}. A instância criada não pôde ser removida: {erro_limpeza}"
+            ) from exc
+        raise
+
+    return {
+        "ok": True,
+        "servidor": instalacao["servidor"],
+        "mods_instalados": instalacao["mods_instalados"],
+        "modpack": projeto.get("title") or projeto.get("slug"),
+    }
+
+
 async def restaurar_instancia_anterior(
     usuario: Dict[str, Any], server_id: str
 ) -> Dict[str, Any]:
@@ -578,7 +622,7 @@ def montar_modpack_customizado(
         }
         for arq in pasta_mods.glob("*.jar"):
             if arq.name not in jars_a_preservar:
-                arq.unlink(missing_ok=True)
+                _remover_arquivo_mod(arq)
 
     salvos: List[str] = []
 
@@ -589,13 +633,13 @@ def montar_modpack_customizado(
             continue
         dados_bytes = item.get("content", b"")
         if dados_bytes:
-            (pasta_mods / nome_limpo).write_bytes(dados_bytes)
+            _gravar_arquivo_mod(pasta_mods / nome_limpo, dados_bytes)
             salvos.append(nome_limpo)
 
     # 2) Reaproveitamento explícito de mods autorizados no servidor de origem.
     for _, origem in servidores_selecionados:
         destino = pasta_mods / origem.name
-        destino.write_bytes(origem.read_bytes())
+        _gravar_arquivo_mod(destino, origem.read_bytes())
         if destino.name not in salvos:
             salvos.append(destino.name)
 
@@ -655,7 +699,7 @@ def remover_mod_servidor(usuario: Dict[str, Any], server_id: str, nome_arquivo: 
     if alvo_jar.parent != pasta_mods.resolve() or not alvo_jar.exists():
         raise FileNotFoundError("Mod não encontrado neste servidor.")
 
-    alvo_jar.unlink()
+    _remover_arquivo_mod(alvo_jar)
     total_restante = len(list(pasta_mods.glob("*.jar")))
 
     todos = servidores_service.carregar_servidores()
@@ -677,7 +721,7 @@ def limpar_modpack_servidor(usuario: Dict[str, Any], server_id: str) -> Dict[str
     removidos = []
     for padrao in ("*.jar", "*.jar.disabled"):
         for arquivo in pasta_mods.glob(padrao):
-            arquivo.unlink()
+            _remover_arquivo_mod(arquivo)
             removidos.append(arquivo.name)
 
     dados_modpack = {
@@ -700,7 +744,7 @@ def exportar_modpack_cliente(
 ) -> tuple[bytes, str, int]:
     servidor = servidores_service.obter_servidor_para_usuario(usuario, server_id)
     permissoes = servidores_service.permissoes_servidor_para_usuario(servidor, usuario)
-    if "visao-geral" not in permissoes:
+    if not {"visao-geral", "controlar-servidor", "mods"}.intersection(permissoes):
         raise PermissionError("Você não tem permissão para baixar o modpack deste servidor.")
     pasta_mods = _pasta_mods_servidor(servidor)
     mods = [

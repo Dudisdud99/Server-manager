@@ -17,7 +17,13 @@ class ComandoPayload(BaseModel):
 @router.get("/status")
 async def status_servidor():
     try:
-        return await crafty.obter_status_servidor()
+        status = await crafty.obter_status_servidor()
+        status["pronto_para_conexoes"] = (
+            await crafty.servidor_pronto_para_conexoes()
+            if status["online"]
+            else False
+        )
+        return status
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Erro ao comunicar com o Crafty: {e}")
 

@@ -1,19 +1,27 @@
 {
-  "protecao_ativa": false,
+  "protecao_ativa": true,
   "limite_cpu_percent": 90.0,
   "limite_ram_percent": 90.0,
-  "limite_temperatura_c": 80.0,
+  "limite_temperatura_c": 88.0,
   "reserva_ram_mb": 2048,
   "minutos_aviso": 1,
   "ram_vanilla_mb": 2048,
   "ram_mods_mb": 3072,
-  "prioridades": {},
-  "estimativas_ram_mb": {},
+  "prioridades": {
+    "6f60b98f-3a73-48d5-99f6-af8ffc348b70": 3,
+    "teste-2-2c5b4203": 3,
+    "teste-3-d7051295": 3
+  },
+  "estimativas_ram_mb": {
+    "6f60b98f-3a73-48d5-99f6-af8ffc348b70": 0,
+    "teste-2-2c5b4203": 0,
+    "teste-3-d7051295": 0
+  },
   "media_ram_mb": {
-    "6f60b98f-3a73-48d5-99f6-af8ffc348b70": 3018859152
+    "6f60b98f-3a73-48d5-99f6-af8ffc348b70": 3694
   },
   "amostras_ram": {
-    "6f60b98f-3a73-48d5-99f6-af8ffc348b70": 6
+    "6f60b98f-3a73-48d5-99f6-af8ffc348b70": 567
   },
-  "ultima_amostra_em": 1798144700.2703154
+  "ultima_amostra_em": 1798306898.0408723
 }

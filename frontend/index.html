@@ -36,95 +36,163 @@
     </div>
   </div>
 
-  <div id="seletor-modo-overlay" class="hidden fixed inset-0 z-40 bg-slate-950 flex items-center justify-center p-6">
-    <div class="w-full max-w-3xl space-y-6">
-      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-        <div>
-          <h1 class="text-2xl font-bold text-white">Central de Controle</h1>
-          <p class="text-xs text-slate-400">Escolha o ambiente que deseja gerenciar.</p>
-        </div>
-        <div class="flex items-center gap-3">
-          <button id="btn-usuarios-seletor" onclick="abrirUsuariosDireto()" class="hidden px-3 py-2 rounded-lg bg-amber-600/20 text-xs font-bold text-amber-300">Usuários do sistema</button>
-          <span id="seletor-usuario-badge" class="text-xs font-semibold text-yellow-300"></span>
-          <button onclick="fazerLogout()" class="px-3 py-2 rounded-lg bg-slate-800 text-xs text-red-300">Sair</button>
-        </div>
-      </header>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <button id="btn-modo-mc" onclick="selecionarModoPainel('minecraft')" class="text-left bg-slate-900 border-2 border-slate-800 hover:border-blue-500 rounded-2xl p-6 space-y-3">
-          <span class="text-3xl">🎮</span><h2 class="text-lg font-bold text-white">Servidores Minecraft</h2>
-          <p class="text-xs text-slate-400">Crie servidores, escolha um da comunidade e gerencie cada instância.</p>
-        </button>
-        <button id="btn-modo-ubuntu" onclick="selecionarModoPainel('ubuntu')" class="text-left bg-slate-900 border-2 border-slate-800 hover:border-green-500 rounded-2xl p-6 space-y-3">
-          <span class="text-3xl">🐧</span><h2 class="text-lg font-bold text-white">Administração Ubuntu</h2>
-          <p class="text-xs text-slate-400">Arquivos, terminal SSH, métricas e serviços do Ubuntu.</p>
-        </button>
-      </div>
+  <header id="navegacao-global" class="hidden site-topbar" aria-label="Navegação principal">
+    <a class="site-topbar-brand" href="/" aria-label="Central do Servidor, início">
+      <span class="site-topbar-mark" aria-hidden="true">C</span>
+      <span>Central do Servidor</span>
+    </a>
+    <nav class="site-environment-nav" aria-label="Trocar ambiente">
+      <button id="btn-modo-mc-global" type="button" aria-pressed="false"
+        onclick="selecionarModoPainel('minecraft')"><span aria-hidden="true">🎮</span> Minecraft</button>
+      <button id="btn-modo-ubuntu-global" type="button" aria-pressed="false"
+        onclick="selecionarModoPainel('ubuntu')"><span aria-hidden="true">🐧</span> Ubuntu</button>
+    </nav>
+    <div class="site-account-nav">
+      <span id="usuario-global-info" class="site-account-name"></span>
+      <button id="btn-sair-global" type="button" onclick="fazerLogout()">Sair</button>
     </div>
-  </div>
+  </header>
 
   <section id="hub-servidores-container" class="hidden min-h-screen p-4 md:p-8" aria-label="Hub de Servidores Minecraft">
-    <header class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 mb-6">
+    <header class="hub-header mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-white">Hub de Servidores Minecraft</h1>
-        <p id="hub-subtitulo" class="text-sm text-slate-400">Seus servidores e a comunidade</p>
+        <p class="hub-eyebrow">MINECRAFT · CENTRAL</p>
+        <h1 class="text-2xl font-bold text-white">Seus servidores</h1>
+        <p id="hub-subtitulo" class="mt-1 text-sm text-slate-400">Encontre seus mundos e continue de onde parou.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button id="btn-hub-usuarios" class="hidden px-3 py-2 rounded-lg bg-amber-600/20 text-amber-200 text-sm">Usuários do sistema</button>
-        <button id="btn-hub-trocar-modo" class="px-3 py-2 rounded-lg bg-slate-800 text-sm">Trocar ambiente</button>
-        <button id="btn-hub-novo-servidor" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold">+ Novo servidor</button>
-        <button id="btn-hub-logout" class="px-3 py-2 rounded-lg bg-red-900/60 text-red-200 text-sm">Sair</button>
+        <button id="btn-hub-usuarios" class="hidden rounded-lg bg-amber-600/20 px-3 py-2 text-sm text-amber-200">Usuários do sistema</button>
+        <button id="btn-hub-novo-servidor" class="hub-create-button rounded-lg px-4 py-2 text-sm font-bold">+ Novo servidor</button>
       </div>
     </header>
-    <div class="max-w-7xl mx-auto space-y-5">
-      <div id="hub-feedback" class="text-sm min-h-5" role="status"></div>
-      <form id="form-criar-servidor" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3">
-        <input id="novo-srv-nome" type="text" maxlength="80" required placeholder="Nome do servidor"
-          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-        <input id="novo-srv-versao" type="text" maxlength="32" required value="26.2" placeholder="Versão Minecraft"
-          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-        <select id="novo-srv-loader" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
-          <option value="fabric">Fabric</option><option value="neoforge">NeoForge</option><option value="vanilla">Vanilla</option>
-        </select>
+    <main class="mx-auto max-w-7xl space-y-8">
+      <div id="hub-feedback" class="min-h-5 text-sm" role="status"></div>
+      <section aria-labelledby="hub-recentes-titulo">
+        <div class="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <p class="hub-eyebrow">RETOMAR</p>
+            <h2 id="hub-recentes-titulo" class="text-xl font-bold text-white">Acessados recentemente</h2>
+          </div>
+        </div>
+        <div id="lista-hub-recentes" class="hub-server-grid"></div>
+      </section>
+      <section aria-labelledby="hub-lista-titulo">
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="hub-eyebrow">SUA BIBLIOTECA</p>
+            <h2 id="hub-lista-titulo" class="text-xl font-bold text-white">Explorar servidores</h2>
+          </div>
+          <div class="hub-tabs" role="tablist" aria-label="Categorias de servidores">
+            <button id="btn-hub-tab-meus" type="button" role="tab" aria-selected="true" aria-controls="lista-hub-servidores"
+              onclick="alternarAbaHubServidores('meus')">Meus <span id="hub-count-meus"></span></button>
+            <button id="btn-hub-tab-compartilhados" type="button" role="tab" aria-selected="false" aria-controls="lista-hub-servidores"
+              onclick="alternarAbaHubServidores('compartilhados')">Compartilhados <span id="hub-count-compartilhados"></span></button>
+            <button id="btn-hub-tab-comunidade" type="button" role="tab" aria-selected="false" aria-controls="lista-hub-servidores"
+              onclick="alternarAbaHubServidores('comunidade')">Comunidade <span id="hub-count-comunidade"></span></button>
+          </div>
+        </div>
+        <div id="lista-hub-servidores" class="hub-server-grid" role="tabpanel" aria-live="polite"></div>
+      </section>
+    </main>
+  </section>
+
+  <section id="hub-tela-criar-servidor" class="hidden fixed inset-0 z-40 overflow-y-auto bg-slate-950 p-4 md:p-8" aria-label="Criar servidor Minecraft">
+    <div class="mx-auto max-w-5xl space-y-5">
+      <header class="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h1 class="text-2xl font-bold text-white">Criar servidor Minecraft</h1>
+          <p class="mt-1 text-sm text-slate-400">Escolha como deseja começar a configurar seu servidor.</p>
+        </div>
+        <button id="btn-voltar-criar-servidor" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200">← Voltar</button>
+      </header>
+
+      <div id="opcoes-criar-servidor" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <button id="btn-criar-servidor-versao" type="button" class="rounded-2xl border border-slate-700 bg-slate-900 p-6 text-left transition hover:border-blue-500">
+          <span class="text-3xl" aria-hidden="true">⚙️</span>
+          <h2 class="mt-3 text-lg font-bold text-white">Versão e loader</h2>
+          <p class="mt-2 text-sm leading-6 text-slate-400">Escolha a versão do Minecraft e o loader para criar uma instalação limpa.</p>
+        </button>
+        <button id="btn-criar-servidor-modpack" type="button" class="rounded-2xl border border-slate-700 bg-slate-900 p-6 text-left transition hover:border-emerald-500">
+          <span class="text-3xl" aria-hidden="true">📦</span>
+          <h2 class="mt-3 text-lg font-bold text-white">A partir de um modpack</h2>
+          <p class="mt-2 text-sm leading-6 text-slate-400">Pesquise no Modrinth e crie uma instalação já preparada com o modpack escolhido.</p>
+        </button>
+      </div>
+
+      <form id="form-criar-servidor" class="hidden space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h2 class="text-lg font-bold text-white">Criar com versão e loader</h2>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <label class="space-y-1 text-xs font-semibold text-slate-300">Nome do servidor
+            <input id="novo-srv-nome" type="text" maxlength="80" required placeholder="Ex.: Servidor dos amigos"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          </label>
+          <label class="space-y-1 text-xs font-semibold text-slate-300">Versão do Minecraft
+            <input id="novo-srv-versao" type="text" maxlength="32" required value="26.2" placeholder="Versão Minecraft"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          </label>
+          <label class="space-y-1 text-xs font-semibold text-slate-300">Loader
+            <select id="novo-srv-loader" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
+              <option value="fabric" selected>Fabric</option><option value="neoforge">NeoForge</option><option value="vanilla">Vanilla</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-300">
+            <input id="novo-srv-visivel" type="checkbox" /> Publicar na comunidade
+          </label>
+        </div>
         <label class="flex items-center gap-2 text-sm text-slate-300">
-          <input id="novo-srv-visivel" type="checkbox" /> Publicar na comunidade
+          <input id="novo-srv-eula" type="checkbox" required /> Aceito o EULA do Minecraft
         </label>
-        <label class="flex items-center gap-2 text-sm text-slate-300">
-          <input id="novo-srv-eula" type="checkbox" required />
-          Aceito o EULA do Minecraft
-        </label>
-        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold">Criar no Crafty</button>
-        <div id="hub-progresso-criacao" class="hidden md:col-span-2 xl:col-span-6 space-y-2" role="status" aria-live="polite">
+        <div id="hub-progresso-criacao" class="hidden space-y-2" role="status" aria-live="polite">
           <p id="hub-progresso-texto" class="text-sm text-sky-300"></p>
           <progress class="w-full h-2" aria-label="Provisionamento no Crafty em andamento"></progress>
         </div>
+        <div class="flex justify-end">
+          <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white">Criar servidor</button>
+        </div>
       </form>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 items-start">
-        <section class="min-w-0 bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
-          <div>
-            <h2 class="text-lg font-bold text-white">Meus servidores</h2>
-            <p class="mt-1 text-xs text-slate-400">Servidores que você criou e administra.</p>
-          </div>
-          <div id="lista-meus-servidores" class="grid grid-cols-1 gap-3"></div>
-        </section>
-        <section class="min-w-0 bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-lg font-bold text-white">Descobrir servidores</h2>
-              <p class="mt-1 text-xs text-slate-400">Acesse servidores compartilhados com você ou publicados na comunidade.</p>
-            </div>
-            <div class="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1" role="tablist" aria-label="Categorias de servidores">
-              <button id="btn-hub-tab-compartilhados" type="button" role="tab" aria-selected="true"
-                onclick="alternarAbaHubServidores('compartilhados')"
-                class="hub-tab-ativo rounded-lg px-3 py-2 text-xs font-bold">Compartilhados</button>
-              <button id="btn-hub-tab-comunidade" type="button" role="tab" aria-selected="false"
-                onclick="alternarAbaHubServidores('comunidade')"
-                class="rounded-lg px-3 py-2 text-xs font-bold text-slate-300">Comunidade</button>
-            </div>
-          </div>
-          <div id="lista-servidores-autorizados" class="grid grid-cols-1 gap-3" role="tabpanel"></div>
-          <div id="lista-servidores-comunidade" class="hidden grid grid-cols-1 gap-3" role="tabpanel"></div>
-        </section>
-      </div>
+
+      <section id="painel-criar-servidor-modpack" class="hidden space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <div>
+          <h2 class="text-lg font-bold text-white">Criar a partir de um modpack do Modrinth</h2>
+          <p class="mt-1 text-sm text-slate-400">Versão e loader são preenchidos com os filtros usados na busca; confirme a compatibilidade antes de criar.</p>
+        </div>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <label class="space-y-1 text-xs font-semibold text-slate-300">Nome do servidor
+            <input id="novo-mp-nome" type="text" maxlength="80" required placeholder="Ex.: Servidor modpack"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          </label>
+          <label class="space-y-1 text-xs font-semibold text-slate-300">Versão do Minecraft
+            <input id="novo-mp-versao" type="text" maxlength="32" required value="26.2"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          </label>
+          <label class="space-y-1 text-xs font-semibold text-slate-300">Loader
+            <select id="novo-mp-loader" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
+              <option value="fabric" selected>Fabric</option><option value="neoforge">NeoForge</option><option value="vanilla">Vanilla</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-300">
+            <input id="novo-mp-visivel" type="checkbox" /> Publicar na comunidade
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input id="busca-novo-modpack" type="search" placeholder="Buscar modpacks..."
+            class="min-w-[12rem] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          <button id="btn-buscar-novo-modpack" type="button" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white">Pesquisar</button>
+        </div>
+        <div id="resultados-novo-modpack" class="space-y-2" aria-live="polite"></div>
+        <p id="modpack-selecionado-criacao" class="hidden rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200"></p>
+        <label class="flex items-center gap-2 text-sm text-slate-300">
+          <input id="novo-mp-eula" type="checkbox" /> Aceito o EULA do Minecraft
+        </label>
+        <div id="hub-progresso-modpack" class="hidden space-y-2" role="status" aria-live="polite">
+          <p id="hub-progresso-modpack-texto" class="text-sm text-sky-300"></p>
+          <progress class="w-full h-2" aria-label="Criação do servidor com modpack em andamento"></progress>
+        </div>
+        <div class="flex justify-end">
+          <button id="btn-confirmar-criar-modpack" type="button" disabled
+            class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Criar com modpack</button>
+        </div>
+      </section>
     </div>
   </section>
 
@@ -133,11 +201,6 @@
       <div class="p-4 border-b border-slate-800 space-y-3">
         <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-green-500" id="ws-status"></span><strong id="sidebar-titulo">Central do Servidor</strong></div>
         <span id="sidebar-subtitulo" class="block text-xs text-slate-400"></span>
-        <div id="seletor-modo-topo" class="hidden grid grid-cols-2 gap-1">
-          <button id="btn-modo-mc-topo" onclick="selecionarModoPainel('minecraft')" class="rounded-lg bg-blue-600 p-2 text-xs">Minecraft</button>
-          <button id="btn-modo-ubuntu-topo" onclick="selecionarModoPainel('ubuntu')" class="rounded-lg bg-slate-800 p-2 text-xs">Ubuntu</button>
-        </div>
-        <button id="btn-voltar-hub" class="hidden w-full rounded-lg bg-slate-800 p-2 text-xs">← Voltar aos servidores</button>
       </div>
       <nav id="nav-abas" class="flex-1 overflow-y-auto p-3 space-y-1">
         <button onclick="abrirAba('visao-geral')" data-aba="visao-geral" data-modo="minecraft" class="aba-btn w-full text-left p-2 rounded-lg">🎛️ Visão Geral</button>
@@ -159,18 +222,17 @@
         <button onclick="abrirAba('usuarios-sistema')" data-aba="usuarios-sistema" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg text-amber-300">👥 Usuários do sistema</button>
         <button onclick="abrirAba('ubuntu-codigo')" data-aba="ubuntu-codigo" data-modo="ubuntu" class="aba-btn w-full text-left p-2 rounded-lg">📦 Código</button>
       </nav>
-      <div class="p-3 border-t border-slate-800 space-y-2">
+      <div class="p-3 border-t border-slate-800">
         <div id="ubuntu-metricas-badge" class="space-y-1">
           <div class="text-xs text-slate-400">RAM: <span id="ram-info">-- / -- MB</span></div>
           <div class="text-xs text-slate-400">Disco: <span id="disco-info">-- / -- GB</span></div>
         </div>
-        <span id="usuario-logado-info" class="block text-xs text-yellow-300"></span>
-        <button onclick="fazerLogout()" class="text-xs text-red-300">Sair</button>
       </div>
     </aside>
     <main id="conteudo-principal" class="flex-1 min-w-0 p-4 md:p-6 max-w-7xl w-full mx-auto"></main>
   </div>
 
+  <script src="/static/js/notificacoes.js"></script>
   <script src="/static/vendor/xterm.min.js"></script>
   <script src="/static/vendor/xterm-addon-fit.min.js"></script>
   <script src="/static/js/servidor.js"></script>

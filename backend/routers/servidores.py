@@ -1,8 +1,8 @@
-from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Any, Dict, Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from services import servidores_service
+from services import modpacks_service, modrinth_search_service, servidores_service
 from services.auth_service import carregar_usuarios, obter_permissoes_sistema
 from services.crafty_client import CraftyClient
 
@@ -16,6 +16,16 @@ class CriarServidorPayload(BaseModel):
     aceitar_eula: bool = Field(default=False)
     visivel_comunidade: bool = Field(default=False)
     porta: Optional[int] = Field(default=None, ge=1024, le=65535)
+
+
+class CriarServidorComModpackPayload(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=80)
+    projeto_id_ou_slug: str = Field(..., min_length=1, max_length=120)
+    versao_mc: str = Field(..., min_length=1, max_length=32)
+    loader: str = Field(..., min_length=1, max_length=32)
+    versao_id: Optional[str] = Field(default=None, max_length=120)
+    aceitar_eula: bool = Field(default=False)
+    visivel_comunidade: bool = Field(default=False)
 
 
 class VisibilidadePayload(BaseModel):
@@ -50,6 +60,36 @@ async def listar_servidores(usuario: Dict[str, Any] = Depends(_obter_usuario_da_
     return servidores_service.listar_servidores_para_usuario(usuario)
 
 
+@router.get("/modrinth/buscar")
+async def buscar_modrinth_para_criacao(
+    q: str = Query(default="", max_length=120),
+    versao_mc: Optional[str] = Query(default=None, max_length=32),
+    loader: Optional[str] = Query(default=None, max_length=32),
+    limite: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    ordenar: Literal["relevance", "downloads", "follows", "newest", "updated"] = "relevance",
+    categoria: Optional[str] = Query(default=None, max_length=40),
+    ambiente: Optional[Literal["client", "server"]] = None,
+    usuario: Dict[str, Any] = Depends(_obter_usuario_da_requisicao),
+):
+    try:
+        return modrinth_search_service.buscar_modrinth(
+            q,
+            versao_mc=versao_mc,
+            loader=loader,
+            limite=limite,
+            offset=offset,
+            tipo="modpack",
+            ordenar=ordenar,
+            categoria=categoria,
+            ambiente=ambiente,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Erro ao consultar Modrinth: {exc}")
+
+
 @router.post("")
 async def criar_novo_servidor(
     body: CriarServidorPayload,
@@ -66,6 +106,34 @@ async def criar_novo_servidor(
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Falha ao provisionar no Crafty: {exc}")
+
+
+@router.post("/com-modpack")
+async def criar_servidor_com_modpack(
+    body: CriarServidorComModpackPayload,
+    usuario: Dict[str, Any] = Depends(_obter_usuario_da_requisicao),
+):
+    try:
+        return await modpacks_service.criar_servidor_com_modpack(
+            usuario=usuario,
+            nome=body.nome,
+            projeto_id_ou_slug=body.projeto_id_ou_slug,
+            versao_mc=body.versao_mc,
+            loader=body.loader,
+            versao_id=body.versao_id,
+            aceitar_eula=body.aceitar_eula,
+            visivel_comunidade=body.visivel_comunidade,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Falha ao criar servidor com modpack: {exc}")
 
 
 @router.delete("/{server_id}")

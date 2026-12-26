@@ -633,6 +633,7 @@ function renderizarMobileUbuntuArquivos() {
         </label>
 
         <div id="mob-upload-status" class="text-xs text-center text-slate-400"></div>
+        <progress id="mob-upload-progress" class="hidden w-full h-2" aria-label="Upload de arquivos do celular"></progress>
       </div>
     </div>
   `;
@@ -664,21 +665,40 @@ async function enviarArquivosDoCelular(e) {
   const files = Array.from(e.target.files || []);
   if (files.length === 0) return;
 
+  const input = e.target;
   const status = document.getElementById("mob-upload-status");
+  const progresso = document.getElementById("mob-upload-progress");
+  progresso.classList.remove("hidden");
+  progresso.value = 0;
   status.textContent = `⏳ Enviando ${files.length} arquivo(s)...`;
 
-  for (const f of files) {
-    const form = new FormData();
-    form.append("pasta", mobCaminhoUbuntu);
-    form.append("arquivo", f);
-    const resp = await fetch("/api/ubuntu/arquivos/upload", { method: "POST", body: form });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      status.textContent = `❌ ${err.detail || "Falha no envio"}`;
-      return;
+  try {
+    for (let indice = 0; indice < files.length; indice += 1) {
+      const form = new FormData();
+      form.append("pasta", mobCaminhoUbuntu);
+      form.append("arquivo", files[indice]);
+      const resp = await enviarFormularioComProgresso("/api/ubuntu/arquivos/upload", form, (percentual, carregado, total, envioConcluido) => {
+        const progressoArquivo = percentual ?? 100;
+        const progressoTotal = Math.floor(((indice + progressoArquivo / 100) / files.length) * 100);
+        progresso.value = progressoTotal;
+        status.textContent = envioConcluido
+          ? `Salvando arquivo ${indice + 1} de ${files.length}...`
+          : `Enviando arquivo ${indice + 1} de ${files.length}: ${progressoTotal}%`;
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        status.textContent = `❌ ${err.detail || "Falha no envio"}`;
+        return;
+      }
     }
+  } catch (erro) {
+    status.textContent = `❌ ${erro.message}`;
+    return;
+  } finally {
+    input.value = "";
   }
 
+  progresso.value = 100;
   status.textContent = "✅ Envio concluído!";
   alternarSubAbaUbuntuMobile("servidor");
   navegarMobileUbuntu(mobCaminhoUbuntu);

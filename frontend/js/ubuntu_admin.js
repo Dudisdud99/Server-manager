@@ -339,6 +339,10 @@ function renderizarAbaUbuntuArquivos() {
             </button>
           </div>
 
+          <div id="ubuntu-upload-status-container" class="hidden border-b border-slate-800 px-3 py-2 space-y-1" role="status" aria-live="polite">
+            <p id="ubuntu-upload-status" class="text-xs text-sky-300"></p>
+            <progress id="ubuntu-upload-progress" class="w-full h-2" aria-label="Upload para o Ubuntu"></progress>
+          </div>
           <div id="lista-arquivos-ubuntu" class="flex-1 overflow-y-auto p-3 space-y-1">
             <div class="text-sm text-slate-400 p-4">Carregando diretórios do Ubuntu...</div>
           </div>
@@ -440,16 +444,39 @@ async function realizarUploadParaUbuntu(listaFiles) {
     form.append("arquivos", f);
   }
 
-  const resp = await fetch("/api/ubuntu/arquivos/upload", {
-    method: "POST",
-    body: form
-  });
+  const status = document.getElementById("ubuntu-upload-status");
+  const progresso = document.getElementById("ubuntu-upload-progress");
+  const container = document.getElementById("ubuntu-upload-status-container");
+  if (status && progresso && container) {
+    container.classList.remove("hidden");
+    status.textContent = `Enviando ${listaFiles.length} arquivo(s)...`;
+    progresso.value = 0;
+  }
 
-  if (resp.ok) {
-    navegarUbuntu(caminhoAtualUbuntu);
-  } else {
-    const err = await resp.json().catch(() => ({}));
-    alert(`❌ Erro no envio: ${err.detail || resp.status}`);
+  try {
+    const resp = await enviarFormularioComProgresso("/api/ubuntu/arquivos/upload", form, (percentual, carregado, total, envioConcluido) => {
+      if (!status || !progresso) return;
+      if (percentual !== null) {
+        progresso.value = percentual;
+        status.textContent = `Enviando arquivos: ${percentual}%`;
+      } else if (envioConcluido) {
+        progresso.value = 100;
+        status.textContent = "Arquivos enviados; salvando no Ubuntu...";
+      }
+    });
+
+    if (resp.ok) {
+      if (status) status.textContent = "Upload concluído!";
+      await navegarUbuntu(caminhoAtualUbuntu);
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      const mensagem = `Erro no envio: ${err.detail || resp.status}`;
+      if (status) status.textContent = mensagem;
+      alert(`❌ ${mensagem}`);
+    }
+  } catch (erro) {
+    if (status) status.textContent = `Erro no envio: ${erro.message}`;
+    alert(`❌ Erro no envio: ${erro.message}`);
   }
 }
 

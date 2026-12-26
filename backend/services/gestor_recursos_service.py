@@ -18,6 +18,7 @@ ARQUIVO_CONFIG = Path(__file__).resolve().parent.parent / "data" / "gestor_recur
 INTERVALO_MONITORAMENTO_SEGUNDOS = 10
 CPU_PADRAO_VANILLA_PERCENT = 15
 CPU_PADRAO_MODS_PERCENT = 30
+LIMITE_ESTIMATIVA_RAM_MB = 65536
 _LOCK_INICIALIZACAO = asyncio.Lock()
 _pending_shutdown: Optional[Dict[str, Any]] = None
 _amostras_criticas = 0
@@ -123,7 +124,7 @@ def atualizar_config(alteracoes: Dict[str, Any]) -> Dict[str, Any]:
 
 def _ler_memoria_mb(valor: Any) -> float:
     if isinstance(valor, (int, float)):
-        return max(0.0, float(valor))
+        return max(0.0, float(valor)) / (1024 * 1024)
     texto = str(valor or "").strip().replace(",", ".")
     match = re.search(r"(\d+(?:\.\d+)?)\s*(B|KB|KIB|MB|MIB|GB|GIB)?", texto, re.IGNORECASE)
     if not match:
@@ -139,7 +140,17 @@ def _ler_memoria_mb(valor: Any) -> float:
         "GB": 1024,
         "GIB": 1024,
     }
+    if not match.group(2):
+        return numero / (1024 * 1024)
     return numero * fatores[unidade]
+
+
+def _ler_media_ram_mb(config: Dict[str, Any], server_id: str) -> float:
+    try:
+        media = float(config.get("media_ram_mb", {}).get(server_id, 0) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return media if 0 < media <= LIMITE_ESTIMATIVA_RAM_MB else 0.0
 
 
 def _quantidade_jogadores(status: Dict[str, Any]) -> int:
@@ -258,7 +269,7 @@ def _montar_resumo_servidor(
     server_id = str(servidor.get("id") or servidor.get("crafty_server_id") or "")
     online = bool(status.get("online"))
     memoria_atual = _ler_memoria_mb(status.get("mem"))
-    memoria_media = float(config.get("media_ram_mb", {}).get(server_id, 0) or 0)
+    memoria_media = _ler_media_ram_mb(config, server_id)
     override = int(config.get("estimativas_ram_mb", {}).get(server_id, 0) or 0)
     mods = _obter_mods_instalados(servidor)
     modded = mods > 0
@@ -325,7 +336,7 @@ def _registrar_observacoes_memoria(
             continue
         server_id = servidor["id"]
         atual = float(servidor["memoria_atual_mb"])
-        anterior = float(medias.get(server_id, 0) or 0)
+        anterior = _ler_media_ram_mb(config, server_id)
         medias[server_id] = round(atual if anterior <= 0 else anterior * 0.75 + atual * 0.25)
         amostras[server_id] = int(amostras.get(server_id, 0) or 0) + 1
     config["media_ram_mb"] = medias
@@ -397,7 +408,7 @@ async def obter_config_com_servidores() -> Dict[str, Any]:
             "mods_instalados": _obter_mods_instalados(servidor),
             "prioridade": int(config.get("prioridades", {}).get(server_id, 3)),
             "estimativa_ram_mb": int(config.get("estimativas_ram_mb", {}).get(server_id, 0) or 0),
-            "media_ram_mb": round(float(config.get("media_ram_mb", {}).get(server_id, 0) or 0)),
+            "media_ram_mb": round(_ler_media_ram_mb(config, server_id)),
         })
     campos_publicos = {
         chave: valor for chave, valor in config.items()

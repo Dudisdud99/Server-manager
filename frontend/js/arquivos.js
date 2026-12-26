@@ -10,7 +10,10 @@ function renderizarAbaArquivos() {
           <p class="text-xs text-slate-400 font-mono mt-0.5">Caminho: <span id="arquivos-breadcrumb" class="text-sky-400">/</span></p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <span id="status-upload" class="text-xs text-emerald-400 mr-2"></span>
+          <div id="status-upload-container" class="hidden min-w-36 space-y-1">
+            <span id="status-upload" class="block text-xs text-emerald-400" role="status" aria-live="polite"></span>
+            <progress id="progresso-upload" class="w-full h-2" aria-label="Upload de arquivos"></progress>
+          </div>
           <button onclick="carregarArquivos(caminhoArquivosAtual)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">🔄 Atualizar</button>
           <button onclick="novaPastaArquivos()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">+ Nova Pasta</button>
           <label class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium cursor-pointer transition">
@@ -153,19 +156,37 @@ async function salvarArquivoEditado() {
 async function enviarUploadArquivos(input) {
   if (!input.files || input.files.length === 0) return;
   const statusEl = document.getElementById("status-upload");
+  const progressoEl = document.getElementById("progresso-upload");
+  const container = document.getElementById("status-upload-container");
+  container.classList.remove("hidden");
+  progressoEl.value = 0;
   statusEl.textContent = `Enviando ${input.files.length} arquivo(s)...`;
 
   const form = new FormData();
   form.append("pasta", caminhoArquivosAtual);
   for (const f of input.files) form.append("arquivos", f);
 
-  const resp = await fetch("/api/arquivos/upload", { method: "POST", body: form });
-  input.value = "";
-  if (resp.ok) {
-    statusEl.textContent = "Upload concluído!";
-    carregarArquivos(caminhoArquivosAtual);
-  } else {
-    statusEl.textContent = "Erro no upload.";
+  try {
+    const resp = await enviarFormularioComProgresso("/api/arquivos/upload", form, (percentual, carregado, total, envioConcluido) => {
+      if (percentual !== null) {
+        progressoEl.value = percentual;
+        statusEl.textContent = `Enviando arquivos: ${percentual}%`;
+      } else if (envioConcluido) {
+        progressoEl.value = 100;
+        statusEl.textContent = "Arquivos enviados; salvando no servidor...";
+      }
+    });
+    if (resp.ok) {
+      statusEl.textContent = "Upload concluído!";
+      await carregarArquivos(caminhoArquivosAtual);
+    } else {
+      const erro = await resp.json().catch(() => ({}));
+      statusEl.textContent = `Erro no upload: ${erro.detail || resp.status}`;
+    }
+  } catch (erro) {
+    statusEl.textContent = `Erro no upload: ${erro.message}`;
+  } finally {
+    input.value = "";
   }
 }
 

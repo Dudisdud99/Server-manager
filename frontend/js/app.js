@@ -71,8 +71,10 @@ function conectarMonitor() {
 }
 
 function mostrarTelaLogin(precisaSetup) {
-  document.getElementById("seletor-modo-overlay").classList.add("hidden");
+  document.getElementById("navegacao-global")?.classList.add("hidden");
   document.getElementById("app-shell").classList.add("hidden");
+  document.getElementById("hub-servidores-container")?.classList.add("hidden");
+  document.getElementById("hub-tela-criar-servidor")?.classList.add("hidden");
   const overlay = document.getElementById("login-overlay");
   overlay.classList.remove("hidden");
   overlay.dataset.setup = precisaSetup ? "1" : "0";
@@ -140,17 +142,19 @@ function iniciarSessaoAutenticada() {
   window.__NAVEGACAO__ = nav;
   const badgeTexto = `${nav.eh_admin ? "👑" : "👤"} ${usuarioLogado?.username || ""}`;
 
-  document.getElementById("usuario-logado-info").textContent = badgeTexto;
-  document.getElementById("seletor-usuario-badge").textContent = badgeTexto;
+  document.getElementById("usuario-global-info").textContent = badgeTexto;
+  document.getElementById("navegacao-global").classList.remove("hidden");
+  document.getElementById("btn-modo-mc-global").classList.toggle("hidden", !nav.pode_minecraft);
+  document.getElementById("btn-modo-ubuntu-global").classList.toggle("hidden", !nav.pode_ubuntu);
 
   document.getElementById("ubuntu-metricas-badge")?.classList.toggle(
     "hidden",
     !(nav.eh_admin || (nav.permissoes_sistema || []).includes("servidor-ubuntu"))
   );
-  document.getElementById("btn-usuarios-seletor")?.classList.toggle("hidden", !nav.pode_gerenciar_usuarios);
 
   if (ehModoPopupTerminalUbuntu) {
-    document.getElementById("seletor-modo-overlay").classList.add("hidden");
+    modoPainelAtual = "ubuntu";
+    atualizarAmbienteAtivoGlobal();
     document.getElementById("app-shell").classList.remove("hidden");
     document.getElementById("sidebar-lateral")?.classList.add("hidden");
     const main = document.getElementById("conteudo-principal");
@@ -163,41 +167,43 @@ function iniciarSessaoAutenticada() {
     conectarMonitor();
   }
 
-  const seletorTopo = document.getElementById("seletor-modo-topo");
-  if (nav.pode_ubuntu && nav.pode_minecraft) {
-    seletorTopo.classList.remove("hidden");
-    document.getElementById("app-shell").classList.add("hidden");
-    document.getElementById("seletor-modo-overlay").classList.remove("hidden");
+  if (nav.pode_minecraft) {
+    selecionarModoPainel("minecraft");
   } else if (nav.pode_ubuntu) {
-    seletorTopo.classList.add("hidden");
     selecionarModoPainel("ubuntu");
   } else {
-    seletorTopo.classList.add("hidden");
-    selecionarModoPainel("minecraft");
+    document.getElementById("app-shell").classList.remove("hidden");
+    aplicarPermissoesNaInterface();
   }
 }
 
+function atualizarAmbienteAtivoGlobal() {
+  const minecraft = modoPainelAtual === "minecraft";
+  const btnMc = document.getElementById("btn-modo-mc-global");
+  const btnUbuntu = document.getElementById("btn-modo-ubuntu-global");
+  btnMc?.setAttribute("aria-pressed", String(minecraft));
+  btnUbuntu?.setAttribute("aria-pressed", String(!minecraft));
+}
+
 function selecionarModoPainel(modo, ignorarHub = false) {
+  const nav = navegacaoUsuario || {};
+  if (modo === "minecraft" && !nav.pode_minecraft) return;
+  if (modo === "ubuntu" && !nav.pode_ubuntu) return;
   modoPainelAtual = modo;
-  document.getElementById("seletor-modo-overlay").classList.add("hidden");
+  atualizarAmbienteAtivoGlobal();
   if (modo === "minecraft" && !ignorarHub && !ehModoPopupTerminalUbuntu) {
+    document.getElementById("app-shell").classList.add("hidden");
+    document.getElementById("hub-tela-criar-servidor")?.classList.add("hidden");
     if (typeof window.abrirHubServidores === "function") {
       window.abrirHubServidores();
       return;
     }
   }
-  document.getElementById("app-shell").classList.remove("hidden");
-
-  const btnMc = document.getElementById("btn-modo-mc");
-  const btnUb = document.getElementById("btn-modo-ubuntu");
-  if (modo === "minecraft") {
-    btnMc.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition bg-blue-600 text-white text-center";
-    btnUb.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white text-center";
-  } else {
-    btnUb.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition bg-green-600 text-white text-center";
-    btnMc.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white text-center";
+  if (modo === "ubuntu") {
+    document.getElementById("hub-servidores-container")?.classList.add("hidden");
+    document.getElementById("hub-tela-criar-servidor")?.classList.add("hidden");
   }
-
+  document.getElementById("app-shell").classList.remove("hidden");
   aplicarPermissoesNaInterface();
 }
 

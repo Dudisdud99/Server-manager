@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from pydantic import BaseModel, Field
 from fastapi.responses import Response
 
-from services import modpacks_service
+from services import modpacks_service, modrinth_search_service
 
 router = APIRouter(prefix="/api/servidores/{server_id}/modpacks", tags=["modpacks"])
 
@@ -38,16 +38,21 @@ async def buscar_modrinth(
     q: str = Query(default="", max_length=120),
     versao_mc: Optional[str] = Query(default=None),
     loader: Optional[str] = Query(default=None),
-    limite: int = Query(default=12, ge=1, le=25),
+    limite: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     tipo: Literal["mod", "modpack"] = "modpack",
+    ordenar: Literal["relevance", "downloads", "follows", "newest", "updated"] = "relevance",
+    categoria: Optional[str] = Query(default=None, max_length=40),
+    ambiente: Optional[Literal["client", "server"]] = None,
     usuario: Dict[str, Any] = Depends(_usuario_atual),
 ):
     try:
         modpacks_service._obter_servidor_autorizado(server_id, usuario)
-        resultados = modpacks_service.buscar_modrinth(
-            q, versao_mc=versao_mc, loader=loader, limite=limite, tipo=tipo
+        resultados = modrinth_search_service.buscar_modrinth(
+            q, versao_mc=versao_mc, loader=loader, limite=limite, offset=offset,
+            tipo=tipo, ordenar=ordenar, categoria=categoria, ambiente=ambiente,
         )
-        return {"resultados": resultados}
+        return resultados
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except PermissionError as exc:

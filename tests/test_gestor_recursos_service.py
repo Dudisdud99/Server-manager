@@ -67,6 +67,53 @@ class GestorRecursosTests(unittest.TestCase):
         self.assertEqual(ajustado["memoria_estimada_mb"], 5120)
         self.assertEqual(ajustado["origem_estimativa"], "configurada")
 
+    def test_memoria_crafty_numerica_e_convertida_de_bytes_para_mb(self):
+        memoria_bytes = 3575396693
+
+        self.assertAlmostEqual(
+            recursos._ler_memoria_mb(memoria_bytes),
+            memoria_bytes / (1024 * 1024),
+        )
+        self.assertAlmostEqual(
+            recursos._ler_memoria_mb(str(memoria_bytes)),
+            memoria_bytes / (1024 * 1024),
+        )
+        self.assertEqual(recursos._ler_memoria_mb("3.5 GB"), 3584)
+
+    def test_media_historica_invalida_nao_bloqueia_inicio(self):
+        recursos.atualizar_config({"protecao_ativa": True})
+        config = recursos.carregar_config()
+        config["media_ram_mb"]["mundo"] = 3575396693
+        recursos.salvar_config(config)
+        pasta = Path(self.temp_dir.name) / "mundo"
+        (pasta / "mods").mkdir(parents=True)
+        (pasta / "mods" / "mod.jar").write_bytes(b"mod")
+        hardware = {
+            "cpu": {"total_percent": 0},
+            "memoria": {
+                "percent": 17.8,
+                "disponivel_mb": 10000,
+                "total_mb": 15356,
+            },
+            "temperaturas": [],
+        }
+        cliente = AsyncMock()
+
+        with patch.object(
+            recursos,
+            "_coletar_estado_recursos",
+            new=AsyncMock(return_value=(hardware, [])),
+        ):
+            asyncio.run(
+                recursos.executar_acao_segura(
+                    {"id": "mundo", "pasta": str(pasta)},
+                    "start_server",
+                    cliente,
+                )
+            )
+
+        cliente.executar_acao.assert_awaited_once_with("start_server")
+
     def test_selecao_de_desligamento_respeita_prioridade_e_jogadores(self):
         servidores = [
             {"id": "protegido", "online": True, "prioridade": 1, "jogadores_online": 0},
